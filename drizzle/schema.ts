@@ -1,17 +1,15 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  int,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+  bigint,
+} from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +23,115 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * Tabela de exames recebidos via WhatsApp.
+ * Armazena apenas metadados — o arquivo fica criptografado no S3.
+ */
+export const exams = mysqlTable("exams", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Número de telefone do paciente (formato E.164) */
+  patientPhone: varchar("patientPhone", { length: 32 }).notNull(),
+  /** Nome do paciente extraído da mensagem, se disponível */
+  patientName: varchar("patientName", { length: 256 }),
+  /** SID da mensagem no Twilio para rastreabilidade */
+  twilioMessageSid: varchar("twilioMessageSid", { length: 64 }).unique(),
+  /** Tipo MIME do arquivo original */
+  mimeType: varchar("mimeType", { length: 64 }).notNull(),
+  /** Nome original do arquivo */
+  originalFilename: varchar("originalFilename", { length: 256 }),
+  /** Tamanho do arquivo em bytes */
+  fileSize: bigint("fileSize", { mode: "number" }),
+  /** Chave S3 do arquivo criptografado */
+  s3Key: varchar("s3Key", { length: 512 }),
+  /** IV (vetor de inicialização) AES-256-GCM em hex */
+  encryptionIv: varchar("encryptionIv", { length: 64 }),
+  /** Auth tag AES-256-GCM em hex */
+  encryptionTag: varchar("encryptionTag", { length: 64 }),
+  /** Status do processamento */
+  status: mysqlEnum("status", [
+    "received",
+    "encrypted",
+    "sent",
+    "error",
+  ])
+    .default("received")
+    .notNull(),
+  /** Mensagem de erro, se houver */
+  errorMessage: text("errorMessage"),
+  /** Email do médico para o qual foi enviado */
+  sentToEmail: varchar("sentToEmail", { length: 320 }),
+  /** Data/hora do envio por email */
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Exam = typeof exams.$inferSelect;
+export type InsertExam = typeof exams.$inferInsert;
+
+/**
+ * Configurações do médico destinatário.
+ * Apenas um registro ativo por vez (id=1 é o padrão).
+ */
+export const doctorConfigs = mysqlTable("doctor_configs", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Nome do médico */
+  doctorName: varchar("doctorName", { length: 256 }).notNull(),
+  /** Email de destino dos exames */
+  doctorEmail: varchar("doctorEmail", { length: 320 }).notNull(),
+  /** CRM do médico */
+  doctorCrm: varchar("doctorCrm", { length: 32 }),
+  /** Especialidade */
+  specialty: varchar("specialty", { length: 128 }),
+  /** Email remetente (from) configurado no Resend */
+  fromEmail: varchar("fromEmail", { length: 320 }).default("exames@noreply.com").notNull(),
+  /** Nome exibido no remetente */
+  fromName: varchar("fromName", { length: 128 }).default("Portal Seguro de Exames").notNull(),
+  /** Tipos de arquivo aceitos (JSON array) - gerenciado via código */
+  acceptedMimeTypes: text("acceptedMimeTypes"),
+  /** Tamanho máximo em bytes (padrão 10 MB) */
+  maxFileSizeBytes: bigint("maxFileSizeBytes", { mode: "number" }).default(
+    10 * 1024 * 1024
+  ),
+  /** Notificações push ativas */
+  pushNotificationsEnabled: int("pushNotificationsEnabled").default(1),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type DoctorConfig = typeof doctorConfigs.$inferSelect;
+export type InsertDoctorConfig = typeof doctorConfigs.$inferInsert;
+
+/**
+ * Logs de auditoria para rastreabilidade conforme LGPD.
+ * Registra todas as operações sobre dados sensíveis.
+ */
+export const auditLogs = mysqlTable("audit_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  /** ID do exame relacionado, se aplicável */
+  examId: int("examId"),
+  /** Tipo de ação realizada */
+  action: mysqlEnum("action", [
+    "exam_received",
+    "exam_encrypted",
+    "exam_uploaded_s3",
+    "exam_sent_email",
+    "exam_resent_email",
+    "exam_error",
+    "config_updated",
+    "admin_login",
+    "admin_viewed_exam",
+  ]).notNull(),
+  /** Descrição detalhada */
+  description: text("description"),
+  /** IP de origem (quando aplicável) */
+  ipAddress: varchar("ipAddress", { length: 64 }),
+  /** Usuário que executou a ação (admin) */
+  performedBy: varchar("performedBy", { length: 256 }),
+  /** Dados extras em JSON */
+  metadata: text("metadata"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type InsertAuditLog = typeof auditLogs.$inferInsert;

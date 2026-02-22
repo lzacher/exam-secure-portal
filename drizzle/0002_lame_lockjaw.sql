@@ -1,0 +1,1 @@
+ALTER TABLE `doctor_configs` MODIFY COLUMN `acceptedMimeTypes` text;

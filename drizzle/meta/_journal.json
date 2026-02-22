@@ -1,5 +1,27 @@
 {
   "version": "7",
   "dialect": "mysql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1771798883478,
+      "tag": "0000_safe_shatterstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1771799017429,
+      "tag": "0001_familiar_puppet_master",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771799030043,
+      "tag": "0002_lame_lockjaw",
+      "breakpoints": true
+    }
+  ]
 }

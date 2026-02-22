@@ -1,0 +1,43 @@
+# Portal Seguro de Exames - TODO
+
+## Backend
+- [x] Schema do banco de dados: exams, audit_logs, doctor_configs
+- [x] Migração do banco de dados (pnpm db:push)
+- [x] Webhook POST /api/webhook/twilio para receber mensagens WhatsApp
+- [x] Validação de assinatura Twilio (segurança)
+- [x] Módulo de criptografia AES-256 para arquivos
+- [x] Download e criptografia de mídia do Twilio
+- [x] Upload de arquivo criptografado para S3 com chave não-enumerável
+- [x] Integração Resend: envio de email com exame anexado ao médico
+- [x] tRPC: listar exames (admin)
+- [x] tRPC: obter configuração do médico
+- [x] tRPC: salvar configuração do médico (email, nome)
+- [x] tRPC: listar logs de auditoria
+- [x] tRPC: reenviar exame por email
+- [x] tRPC: estatísticas do dashboard
+- [x] Notificação push ao médico quando novo exame chega
+- [x] Validação de tipos de arquivo (PDF, JPG, PNG) e tamanho máximo
+
+## Frontend
+- [x] Design system: tema médico azul/branco, fonte Inter
+- [x] Layout com DashboardLayout e sidebar
+- [x] Página Home (landing pública com instruções para pacientes)
+- [x] Página Dashboard (visão geral: total exames, pendentes, enviados)
+- [x] Página Exames (tabela com histórico, status, ações)
+- [x] Página Configurações (email do médico, nome, preferências)
+- [x] Página Logs de Auditoria (tabela com rastreabilidade LGPD)
+- [x] Modal de detalhes do exame
+- [x] Badge de status (recebido, criptografado, enviado, erro)
+- [x] Indicador de conformidade LGPD no rodapé
+
+## Testes
+- [x] Teste do webhook Twilio (validação de assinatura)
+- [x] Teste do módulo de criptografia AES-256
+- [x] Teste do fluxo de envio de email
+
+## Segurança / LGPD
+- [x] Validação de assinatura HMAC do Twilio
+- [x] Criptografia AES-256-GCM para todos os arquivos
+- [x] Chaves S3 com sufixo aleatório (não-enumeráveis)
+- [x] Logs de auditoria para todas as operações
+- [x] Sem armazenamento de dados pessoais desnecessários
