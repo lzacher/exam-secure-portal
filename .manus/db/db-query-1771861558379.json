@@ -1,0 +1,46 @@
+{
+  "query": "SHOW TABLES; SELECT COUNT(*) as total FROM exams; SELECT * FROM exams ORDER BY createdAt DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute SHOW TABLES; SELECT COUNT(*) as total FROM exams; SELECT * FROM exams ORDER BY createdAt DESC LIMIT 5;",
+  "rows": [
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "__drizzle_migrations"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "audit_logs"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "doctor_configs"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "exams"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "users"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "total"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "4"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "id\tpatientPhone\tpatientName\ttwilioMessageSid\tmimeType\toriginalFilename\tfileSize\ts3Key\tencryptionIv\tencryptionTag\tstatus\terrorMessage\tsentToEmail\tsentAt\tcreatedAt\tupdatedAt"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "30002\twhatsapp:+555196667274\tNULL\tMM6a0c4ed74e11fb0187442af287999605\timage/jpeg\texame-2026-02-23-gF6abh.jpg\t332030\texams/uRH_zf_bK3xvp72Pc-6brVmUknjFBAJs-30BkEXZw.enc\t80d8b3d1733699b6790a235c93691cd9\te9863c509705737eda1da7d255a63c68\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:13:28\t2026-02-23 01:12:54\t2026-02-23 01:13:27"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "30001\twhatsapp:+555196667274\tNULL\tMM192a2837b8bb111790aa2ec9ee85c93b\tapplication/pdf\texame-2026-02-23-98R7DP.pdf\t876546\texams/mYNP_Sqlt7a0s4XqtdfJHJcwoSYjUTC1-kYxbk0tn.enc\teb6165ac5d41e1da2834094a7878c568\t16fd8c4ecf75ec0104fa4930e74dc78a\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:13:18\t2026-02-23 01:12:36\t2026-02-23 01:13:18"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "2\twhatsapp:+555199668843\tNULL\tMM696fe350b88b7ba1a2439e87238dd802\tapplication/pdf\texame-2026-02-23-Q8JQoc.pdf\t1002901\texams/D4gNG9a41TdRZ6BCfWVwvgjrChIjxwdz-B75POH92.enc\t47fd361e9803ad815c9949bee181fb2c\t16ee142848955221e113c4283d38707f\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:00:02\t2026-02-23 00:58:02\t2026-02-23 01:00:02"
+    },
+    {
+      "Tables_in_Ze9LozzD45NhmMobrr5nBK": "1\twhatsapp:+555199668843\tNULL\tMM5b20e07398d3680308bb28931df16310\tapplication/pdf\texame-2026-02-23-RztaMo.pdf\t45585\texams/HiYrtCFik8cZ2I3LNBE-X8B29vH4-0BU-Tt-FuhfS.enc\t1c771db39f5066c000d2e6f8aa5305cb\t3b2638111f5e782c3a5b7441a7f9fa14\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 00:40:59\t2026-02-23 00:40:20\t2026-02-23 00:40:58"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_Ze9LozzD45NhmMobrr5nBK\n__drizzle_migrations\naudit_logs\ndoctor_configs\nexams\nusers\ntotal\n4\nid\tpatientPhone\tpatientName\ttwilioMessageSid\tmimeType\toriginalFilename\tfileSize\ts3Key\tencryptionIv\tencryptionTag\tstatus\terrorMessage\tsentToEmail\tsentAt\tcreatedAt\tupdatedAt\n30002\twhatsapp:+555196667274\tNULL\tMM6a0c4ed74e11fb0187442af287999605\timage/jpeg\texame-2026-02-23-gF6abh.jpg\t332030\texams/uRH_zf_bK3xvp72Pc-6brVmUknjFBAJs-30BkEXZw.enc\t80d8b3d1733699b6790a235c93691cd9\te9863c509705737eda1da7d255a63c68\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:13:28\t2026-02-23 01:12:54\t2026-02-23 01:13:27\n30001\twhatsapp:+555196667274\tNULL\tMM192a2837b8bb111790aa2ec9ee85c93b\tapplication/pdf\texame-2026-02-23-98R7DP.pdf\t876546\texams/mYNP_Sqlt7a0s4XqtdfJHJcwoSYjUTC1-kYxbk0tn.enc\teb6165ac5d41e1da2834094a7878c568\t16fd8c4ecf75ec0104fa4930e74dc78a\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:13:18\t2026-02-23 01:12:36\t2026-02-23 01:13:18\n2\twhatsapp:+555199668843\tNULL\tMM696fe350b88b7ba1a2439e87238dd802\tapplication/pdf\texame-2026-02-23-Q8JQoc.pdf\t1002901\texams/D4gNG9a41TdRZ6BCfWVwvgjrChIjxwdz-B75POH92.enc\t47fd361e9803ad815c9949bee181fb2c\t16ee142848955221e113c4283d38707f\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 01:00:02\t2026-02-23 00:58:02\t2026-02-23 01:00:02\n1\twhatsapp:+555199668843\tNULL\tMM5b20e07398d3680308bb28931df16310\tapplication/pdf\texame-2026-02-23-RztaMo.pdf\t45585\texams/HiYrtCFik8cZ2I3LNBE-X8B29vH4-0BU-Tt-FuhfS.enc\t1c771db39f5066c000d2e6f8aa5305cb\t3b2638111f5e782c3a5b7441a7f9fa14\tsent\tNULL\tleonardo.zacher@gmail.com\t2026-02-23 00:40:59\t2026-02-23 00:40:20\t2026-02-23 00:40:58\n",
+  "stderr": "",
+  "execution_time_ms": 83
+}

@@ -1,0 +1,8 @@
+{
+  "query": "ALTER TABLE exams \n  ADD COLUMN messageBody TEXT AFTER sentAt,\n  ADD COLUMN replyText TEXT AFTER messageBody,\n  ADD COLUMN repliedAt TIMESTAMP NULL AFTER replyText,\n  ADD COLUMN replySent INT DEFAULT 0 AFTER repliedAt,\n  ADD COLUMN clinicalStatus ENUM('received', 'in_review', 'completed') NOT NULL DEFAULT 'received' AFTER replySent;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute ALTER TABLE exams \n  ADD COLUMN messageBody TEXT AFTER sentAt,\n  ADD COLUMN replyText TEXT AFTER messageBody,\n  ADD COLUMN repliedAt TIMESTAMP NULL AFTER replyText,\n  ADD COLUMN replySent INT DEFAULT 0 AFTER repliedAt,\n  ADD COLUMN clinicalStatus ENUM('received', 'in_review', 'completed') NOT NULL DEFAULT 'received' AFTER replySent;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'messagebody' in 'exams'"
+  ]
+}

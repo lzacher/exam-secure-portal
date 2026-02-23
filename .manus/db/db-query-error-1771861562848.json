@@ -1,0 +1,25 @@
+{
+  "query": "DESCRIBE exams; SELECT id, patientPhone, fileName, status, createdAt FROM exams ORDER BY createdAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute DESCRIBE exams; SELECT id, patientPhone, fileName, status, createdAt FROM exams ORDER BY createdAt DESC LIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "patientPhone\tvarchar(32)\tNO\t\tNULL\t",
+    "patientName\tvarchar(256)\tYES\t\tNULL\t",
+    "twilioMessageSid\tvarchar(64)\tYES\tUNI\tNULL\t",
+    "mimeType\tvarchar(64)\tNO\t\tNULL\t",
+    "originalFilename\tvarchar(256)\tYES\t\tNULL\t",
+    "fileSize\tbigint\tYES\t\tNULL\t",
+    "s3Key\tvarchar(512)\tYES\t\tNULL\t",
+    "encryptionIv\tvarchar(64)\tYES\t\tNULL\t",
+    "encryptionTag\tvarchar(64)\tYES\t\tNULL\t",
+    "status\tenum('received','encrypted','sent','error')\tNO\t\treceived\t",
+    "errorMessage\ttext\tYES\t\tNULL\t",
+    "sentToEmail\tvarchar(320)\tYES\t\tNULL\t",
+    "sentAt\ttimestamp\tYES\t\tNULL\t",
+    "createdAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'filename' in 'field list'"
+  ]
+}

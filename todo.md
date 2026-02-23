@@ -52,3 +52,4 @@
 ## Documentação
 - [x] Criar TECHNICAL.md — documentação técnica completa para programadores
 - [x] Criar MANUAL_USUARIO.md — manual do usuário com configurações e tokens
+- [x] Dashboard mostra contadores mas lista de exames vazia — corrigido: migrações do banco aplicadas manualmente (colunas clinicalStatus, replyText, repliedAt, replySent, messageBody e emailAttachmentEnabled adicionadas)

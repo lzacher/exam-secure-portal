@@ -1,0 +1,38 @@
+{
+  "query": "SELECT id, patientPhone, originalFileName, status, createdAt FROM exams ORDER BY createdAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute SELECT id, patientPhone, originalFileName, status, createdAt FROM exams ORDER BY createdAt DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "30002",
+      "patientPhone": "whatsapp:+555196667274",
+      "originalFileName": "exame-2026-02-23-gF6abh.jpg",
+      "status": "sent",
+      "createdAt": "2026-02-23 01:12:54"
+    },
+    {
+      "id": "30001",
+      "patientPhone": "whatsapp:+555196667274",
+      "originalFileName": "exame-2026-02-23-98R7DP.pdf",
+      "status": "sent",
+      "createdAt": "2026-02-23 01:12:36"
+    },
+    {
+      "id": "2",
+      "patientPhone": "whatsapp:+555199668843",
+      "originalFileName": "exame-2026-02-23-Q8JQoc.pdf",
+      "status": "sent",
+      "createdAt": "2026-02-23 00:58:02"
+    },
+    {
+      "id": "1",
+      "patientPhone": "whatsapp:+555199668843",
+      "originalFileName": "exame-2026-02-23-RztaMo.pdf",
+      "status": "sent",
+      "createdAt": "2026-02-23 00:40:20"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpatientPhone\toriginalFileName\tstatus\tcreatedAt\n30002\twhatsapp:+555196667274\texame-2026-02-23-gF6abh.jpg\tsent\t2026-02-23 01:12:54\n30001\twhatsapp:+555196667274\texame-2026-02-23-98R7DP.pdf\tsent\t2026-02-23 01:12:36\n2\twhatsapp:+555199668843\texame-2026-02-23-Q8JQoc.pdf\tsent\t2026-02-23 00:58:02\n1\twhatsapp:+555199668843\texame-2026-02-23-RztaMo.pdf\tsent\t2026-02-23 00:40:20\n",
+  "stderr": "",
+  "execution_time_ms": 47
+}
