@@ -46,3 +46,4 @@
 - [x] Menu lateral (sidebar) não aparece após login — itens Dashboard, Exames, Logs, Configurações não visíveis
 - [x] Validação de assinatura Twilio falhando em produção (proxy reverso) — corrigido com múltiplas variações de URL
 - [x] fromEmail inválido (exames@noreply.com) — corrigido para onboarding@resend.dev (domínio de teste Resend)
+- [x] Menu Dashboard/Configurações não aparece após login na versão publicada — corrigido: oauth.ts agora redireciona para /dashboard após login bem-sucedido
