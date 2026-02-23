@@ -26,22 +26,8 @@
     {
       "idx": 3,
       "version": "5",
-      "when": 1771900000000,
-      "tag": "0003_exam_viewer_features",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "5",
-      "when": 1771900000001,
-      "tag": "0004_clinical_status",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "5",
       "when": 1771858598193,
-      "tag": "0005_black_fantastic_four",
+      "tag": "0003_all_new_features",
       "breakpoints": true
     }
   ]
