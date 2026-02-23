@@ -47,4 +47,4 @@
 - [x] Validação de assinatura Twilio falhando em produção (proxy reverso) — corrigido com múltiplas variações de URL
 - [x] fromEmail inválido (exames@noreply.com) — corrigido para onboarding@resend.dev (domínio de teste Resend)
 - [x] Menu Dashboard/Configurações não aparece após login na versão publicada — corrigido: oauth.ts agora redireciona para /dashboard após login bem-sucedido
-- [ ] Webhook recebe mensagem mas falha ao processar exame — modo diagnóstico ativado, validação temporáriamente permissiva para identificar URL correta
+- [x] Webhook recebe mensagem mas falha ao processar exame — resolvido: URL fixa do portal adicionada como primeira variação na validação, fluxo completo testado e confirmado

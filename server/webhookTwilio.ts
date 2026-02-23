@@ -16,7 +16,7 @@ const router = Router();
 
 /**
  * Valida a assinatura do Twilio para garantir que a requisição é legítima.
- * Em produção com proxy reverso, tenta múltiplas variações de URL.
+ * Tenta múltiplas variações de URL para compatibilidade com proxy reverso em produção.
  */
 function validateTwilioSignature(req: Request): boolean {
   const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -26,26 +26,19 @@ function validateTwilioSignature(req: Request): boolean {
   }
 
   const twilioSignature = req.headers["x-twilio-signature"] as string;
+  if (!twilioSignature) {
+    console.warn("[Webhook] Header X-Twilio-Signature ausente — requisição rejeitada.");
+    return false;
+  }
 
-  // Diagnóstico: registra todos os headers relevantes
   const forwardedProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim();
   const forwardedHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim();
   const host = req.headers["host"];
   const path = req.originalUrl;
 
-  console.log(`[Webhook] Requisição recebida — proto=${forwardedProto}, fwd-host=${forwardedHost}, host=${host}, path=${path}`);
-  console.log(`[Webhook] Signature presente: ${!!twilioSignature}`);
-  console.log(`[Webhook] Body keys: ${Object.keys(req.body || {}).join(", ")}`);
-
-  if (!twilioSignature) {
-    console.warn("[Webhook] Header X-Twilio-Signature ausente — permitindo para diagnóstico.");
-    // Em produção, o Twilio sempre envia a assinatura. Se não veio, pode ser teste manual.
-    return true;
-  }
-
   // Tenta múltiplas variações de URL para lidar com proxies reversos
   const urlVariants = [
-    // URL fixa do portal publicado (mais confiável)
+    // URL fixa do portal publicado (confirmada em produção)
     "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
     // URL com x-forwarded-proto e x-forwarded-host
     forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}${path}` : null,
@@ -55,29 +48,24 @@ function validateTwilioSignature(req: Request): boolean {
     forwardedProto && host ? `${forwardedProto}://${host}${path}` : null,
     // URL com https e host normal
     host ? `https://${host}${path}` : null,
-    // URL com http e host normal (fallback)
-    host ? `http://${host}${path}` : null,
   ].filter(Boolean) as string[];
 
-  // Remove duplicatas
   const uniqueUrls = Array.from(new Set(urlVariants));
 
   for (const url of uniqueUrls) {
     try {
       const valid = twilio.validateRequest(authToken, twilioSignature, url, req.body);
-      console.log(`[Webhook] Testando URL: ${url} → ${valid ? "VÁLIDA" : "inválida"}`);
       if (valid) {
+        console.log(`[Webhook] Assinatura válida para URL: ${url}`);
         return true;
       }
     } catch (e) {
-      console.warn(`[Webhook] Erro ao validar URL ${url}:`, e);
+      // continua tentando próxima variação
     }
   }
 
-  // TEMPORÁRIO: aceita mesmo com assinatura inválida para diagnóstico
-  // Remover após confirmar a URL correta
-  console.warn(`[Webhook] DIAGNÓSTICO: Assinatura inválida em todas as ${uniqueUrls.length} URLs — PERMITINDO para diagnóstico.`);
-  return true;
+  console.warn(`[Webhook] Assinatura Twilio inválida em todas as ${uniqueUrls.length} variações de URL — requisição rejeitada.`);
+  return false;
 }
 
 /**
