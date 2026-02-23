@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE doctor_configs SET fromEmail = 'onboarding@resend.dev', fromName = 'Portal Seguro de Exames' WHERE id = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute UPDATE doctor_configs SET fromEmail = 'onboarding@resend.dev', fromName = 'Portal Seguro de Exames' WHERE id = 1;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 61
+}

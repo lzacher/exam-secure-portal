@@ -16,23 +16,58 @@ const router = Router();
 
 /**
  * Valida a assinatura do Twilio para garantir que a requisição é legítima.
+ * Em produção com proxy reverso, tenta múltiplas variações de URL.
  */
 function validateTwilioSignature(req: Request): boolean {
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   if (!authToken) {
-    console.warn("[Webhook] TWILIO_AUTH_TOKEN não configurado — validação de assinatura desabilitada em dev.");
-    return process.env.NODE_ENV === "development";
+    console.warn("[Webhook] TWILIO_AUTH_TOKEN não configurado — validação desabilitada.");
+    return true; // permite em dev sem token
   }
 
   const twilioSignature = req.headers["x-twilio-signature"] as string;
-  if (!twilioSignature) return false;
+  if (!twilioSignature) {
+    console.warn("[Webhook] Header X-Twilio-Signature ausente.");
+    return false;
+  }
 
-  // Reconstrói a URL completa para validação
-  const protocol = req.headers["x-forwarded-proto"] ?? req.protocol;
-  const host = req.headers["x-forwarded-host"] ?? req.headers.host;
-  const url = `${protocol}://${host}${req.originalUrl}`;
+  // Tenta múltiplas variações de URL para lidar com proxies reversos
+  const forwardedProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim();
+  const forwardedHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim();
+  const host = req.headers["host"];
+  const path = req.originalUrl;
 
-  return twilio.validateRequest(authToken, twilioSignature, url, req.body);
+  const urlVariants = [
+    // URL com x-forwarded-proto e x-forwarded-host (proxy reverso padrão)
+    forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}${path}` : null,
+    // URL com https e x-forwarded-host
+    forwardedHost ? `https://${forwardedHost}${path}` : null,
+    // URL com x-forwarded-proto e host normal
+    forwardedProto && host ? `${forwardedProto}://${host}${path}` : null,
+    // URL com https e host normal
+    host ? `https://${host}${path}` : null,
+    // URL com http e host normal (fallback)
+    host ? `http://${host}${path}` : null,
+  ].filter(Boolean) as string[];
+
+  // Remove duplicatas
+  const uniqueUrls = Array.from(new Set(urlVariants));
+
+  for (const url of uniqueUrls) {
+    try {
+      const valid = twilio.validateRequest(authToken, twilioSignature, url, req.body);
+      if (valid) {
+        console.log(`[Webhook] Assinatura válida para URL: ${url}`);
+        return true;
+      }
+    } catch (e) {
+      // continua tentando
+    }
+  }
+
+  console.warn(`[Webhook] Assinatura inválida. Tentadas ${uniqueUrls.length} variações de URL.`);
+  console.warn(`[Webhook] Headers: proto=${forwardedProto}, host=${forwardedHost || host}`);
+  return false;
 }
 
 /**

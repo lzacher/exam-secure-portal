@@ -30,7 +30,7 @@ export default function Settings() {
         doctorEmail: config.doctorEmail ?? "",
         doctorCrm: config.doctorCrm ?? "",
         specialty: config.specialty ?? "",
-        fromEmail: config.fromEmail ?? "exames@noreply.com",
+        fromEmail: config.fromEmail ?? "onboarding@resend.dev",
         fromName: config.fromName ?? "Portal Seguro de Exames",
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
         pushNotificationsEnabled: config.pushNotificationsEnabled === 1,

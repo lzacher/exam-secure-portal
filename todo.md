@@ -41,3 +41,8 @@
 - [x] Chaves S3 com sufixo aleatório (não-enumeráveis)
 - [x] Logs de auditoria para todas as operações
 - [x] Sem armazenamento de dados pessoais desnecessários
+
+## Bugs
+- [x] Menu lateral (sidebar) não aparece após login — itens Dashboard, Exames, Logs, Configurações não visíveis
+- [x] Validação de assinatura Twilio falhando em produção (proxy reverso) — corrigido com múltiplas variações de URL
+- [x] fromEmail inválido (exames@noreply.com) — corrigido para onboarding@resend.dev (domínio de teste Resend)

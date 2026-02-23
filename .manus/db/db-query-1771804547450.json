@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, name, email, role FROM users WHERE email = 'leonardo.zacher@gmail.com';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute SELECT id, name, email, role FROM users WHERE email = 'leonardo.zacher@gmail.com';",
+  "rows": [
+    {
+      "id": "1",
+      "name": "Leonardo Zacher",
+      "email": "leonardo.zacher@gmail.com",
+      "role": "admin"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\trole\n1\tLeonardo Zacher\tleonardo.zacher@gmail.com\tadmin\n",
+  "stderr": "",
+  "execution_time_ms": 63
+}
