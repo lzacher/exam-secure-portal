@@ -36,6 +36,13 @@
       "when": 1771900000001,
       "tag": "0004_clinical_status",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1771858598193,
+      "tag": "0005_black_fantastic_four",
+      "breakpoints": true
     }
   ]
 }
