@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, doctorName, doctorEmail, doctorCrm, specialty, fromEmail, fromName, maxFileSizeBytes, pushNotificationsEnabled, createdAt FROM doctor_configs;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3sWoaWTPntxGbWh.fb0aa9987783 --database Ze9LozzD45NhmMobrr5nBK --execute SELECT id, doctorName, doctorEmail, doctorCrm, specialty, fromEmail, fromName, maxFileSizeBytes, pushNotificationsEnabled, createdAt FROM doctor_configs;",
+  "rows": [
+    {
+      "id": "1",
+      "doctorName": "Dr. Leonardo Zacher",
+      "doctorEmail": "leonardo.zacher@gmail.com",
+      "doctorCrm": "CRM/RS 19483",
+      "specialty": "Urologia",
+      "fromEmail": "onboarding@resend.dev",
+      "fromName": "Portal Seguro de Exames",
+      "maxFileSizeBytes": "10485760",
+      "pushNotificationsEnabled": "1",
+      "createdAt": "2026-02-22 23:56:04"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tdoctorName\tdoctorEmail\tdoctorCrm\tspecialty\tfromEmail\tfromName\tmaxFileSizeBytes\tpushNotificationsEnabled\tcreatedAt\n1\tDr. Leonardo Zacher\tleonardo.zacher@gmail.com\tCRM/RS 19483\tUrologia\tonboarding@resend.dev\tPortal Seguro de Exames\t10485760\t1\t2026-02-22 23:56:04\n",
+  "stderr": "",
+  "execution_time_ms": 57
+}

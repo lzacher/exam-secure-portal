@@ -48,3 +48,7 @@
 - [x] fromEmail inválido (exames@noreply.com) — corrigido para onboarding@resend.dev (domínio de teste Resend)
 - [x] Menu Dashboard/Configurações não aparece após login na versão publicada — corrigido: oauth.ts agora redireciona para /dashboard após login bem-sucedido
 - [x] Webhook recebe mensagem mas falha ao processar exame — resolvido: URL fixa do portal adicionada como primeira variação na validação, fluxo completo testado e confirmado
+
+## Documentação
+- [x] Criar TECHNICAL.md — documentação técnica completa para programadores
+- [x] Criar MANUAL_USUARIO.md — manual do usuário com configurações e tokens
