@@ -62,6 +62,22 @@ export const exams = mysqlTable("exams", {
   sentToEmail: varchar("sentToEmail", { length: 320 }),
   /** Data/hora do envio por email */
   sentAt: timestamp("sentAt"),
+  /** Texto da mensagem enviada pelo paciente via WhatsApp */
+  messageBody: text("messageBody"),
+  /** Texto da resposta enviada ao paciente pelo médico */
+  replyText: text("replyText"),
+  /** Data/hora da resposta ao paciente */
+  repliedAt: timestamp("repliedAt"),
+  /** Indica se a resposta foi enviada ao paciente (1 = sim) */
+  replySent: int("replySent").default(0),
+  /** Status clínico do exame (visível ao médico no Dashboard) */
+  clinicalStatus: mysqlEnum("clinicalStatus", [
+    "received",
+    "in_review",
+    "completed",
+  ])
+    .default("received")
+    .notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -95,6 +111,8 @@ export const doctorConfigs = mysqlTable("doctor_configs", {
   ),
   /** Notificações push ativas */
   pushNotificationsEnabled: int("pushNotificationsEnabled").default(1),
+  /** Enviar arquivo em anexo no email (0 = apenas notificação leve, 1 = com anexo) */
+  emailAttachmentEnabled: int("emailAttachmentEnabled").default(1),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -118,9 +136,12 @@ export const auditLogs = mysqlTable("audit_logs", {
     "exam_sent_email",
     "exam_resent_email",
     "exam_error",
+    "exam_replied",
     "config_updated",
     "admin_login",
     "admin_viewed_exam",
+    "admin_viewed_file",
+    "exam_status_changed",
   ]).notNull(),
   /** Descrição detalhada */
   description: text("description"),

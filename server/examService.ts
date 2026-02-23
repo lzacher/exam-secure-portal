@@ -7,7 +7,7 @@
  * 3. Valida tipo MIME e tamanho
  * 4. Criptografa com AES-256-GCM
  * 5. Faz upload do arquivo criptografado para S3
- * 6. Envia email ao médico com o arquivo descriptografado em anexo
+ * 6. Envia email ao médico (com ou sem anexo, conforme configuração)
  * 7. Registra logs de auditoria em cada etapa
  */
 
@@ -62,6 +62,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     twilioMessageSid: messageSid,
     mimeType: mediaContentType,
     originalFilename: generateFilename(mediaContentType),
+    messageBody: body || null,
     status: "received",
   });
 
@@ -122,6 +123,11 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
       throw new Error("Configuração do médico não encontrada. Configure o email de destino.");
     }
 
+    const patientName = extractPatientName(body) ?? from;
+
+    // Decide se envia com anexo ou apenas notificação leve
+    const withAttachment = config.emailAttachmentEnabled !== 0;
+
     await sendExamEmail({
       examId,
       doctorEmail: config.doctorEmail,
@@ -129,10 +135,11 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
       fromEmail: config.fromEmail,
       fromName: config.fromName,
       patientPhone: from,
-      patientName: extractPatientName(body) ?? from,
-      fileBuffer,
+      patientName,
+      fileBuffer: withAttachment ? fileBuffer : undefined,
       mimeType: mediaContentType,
       filename: generateFilename(mediaContentType),
+      withAttachment,
     });
 
     await updateExam(examId, {
@@ -144,9 +151,11 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     await createAuditLog({
       examId,
       action: "exam_sent_email",
-      description: `Exame enviado por email para ${config.doctorEmail}`,
+      description: withAttachment
+        ? `Exame enviado por email (com anexo) para ${config.doctorEmail}`
+        : `Notificação de novo exame enviada por email para ${config.doctorEmail} (sem anexo — visualização pelo Dashboard)`,
       ipAddress,
-      metadata: JSON.stringify({ doctorEmail: config.doctorEmail }),
+      metadata: JSON.stringify({ doctorEmail: config.doctorEmail, withAttachment }),
     });
 
     // ── 8. Notificação push ao médico ─────────────────────────────────────────
@@ -155,7 +164,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
         const { notifyOwner } = await import("./_core/notification");
         await notifyOwner({
           title: "Novo exame recebido",
-          content: `Exame de ${extractPatientName(body) ?? from} recebido via WhatsApp e enviado para ${config.doctorEmail}.`,
+          content: `Exame de ${patientName} recebido via WhatsApp. Acesse o Dashboard para visualizar.`,
         });
       } catch (notifErr) {
         console.warn("[ExamService] Falha ao enviar notificação push:", notifErr);
@@ -207,9 +216,10 @@ interface SendExamEmailParams {
   fromName: string;
   patientPhone: string;
   patientName: string;
-  fileBuffer: Buffer;
+  fileBuffer?: Buffer;
   mimeType: string;
   filename: string;
+  withAttachment: boolean;
 }
 
 async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
@@ -226,7 +236,7 @@ async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
     timeStyle: "short",
   });
 
-  const { error } = await resend.emails.send({
+  const emailPayload: any = {
     from: `${params.fromName} <${params.fromEmail}>`,
     to: [params.doctorEmail],
     subject: `[Exame] Novo exame de ${params.patientName} — ${new Date().toLocaleDateString("pt-BR")}`,
@@ -236,14 +246,20 @@ async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
       patientPhone: params.patientPhone,
       receivedAt,
       examId: params.examId,
+      withAttachment: params.withAttachment,
     }),
-    attachments: [
+  };
+
+  if (params.withAttachment && params.fileBuffer) {
+    emailPayload.attachments = [
       {
         filename: params.filename,
         content: params.fileBuffer,
       },
-    ],
-  });
+    ];
+  }
+
+  const { error } = await resend.emails.send(emailPayload);
 
   if (error) {
     throw new Error(`[ExamService] Falha ao enviar email via Resend: ${error.message}`);
@@ -256,7 +272,12 @@ function buildEmailHtml(params: {
   patientPhone: string;
   receivedAt: string;
   examId: number;
+  withAttachment: boolean;
 }): string {
+  const actionText = params.withAttachment
+    ? "Um novo exame foi recebido via WhatsApp e está disponível em anexo."
+    : `Um novo exame foi recebido via WhatsApp e está disponível no <strong>Dashboard do Portal</strong> para visualização. <a href="#" style="color:#1e40af;">Acesse o Dashboard</a> para ver o arquivo e responder ao paciente.`;
+
   return `
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -269,7 +290,7 @@ function buildEmailHtml(params: {
     </div>
     <div style="padding: 28px;">
       <p style="color: #374151; font-size: 15px;">Dr(a). <strong>${params.doctorName}</strong>,</p>
-      <p style="color: #374151; font-size: 15px;">Um novo exame foi recebido via WhatsApp e está disponível em anexo.</p>
+      <p style="color: #374151; font-size: 15px;">${actionText}</p>
       <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
         <tr style="background: #f0f9ff;">
           <td style="padding: 10px 14px; color: #6b7280; font-weight: 600; width: 40%;">Paciente</td>
@@ -290,7 +311,7 @@ function buildEmailHtml(params: {
       </table>
       <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 4px; margin-top: 16px;">
         <p style="margin: 0; color: #92400e; font-size: 13px;">
-          <strong>Aviso de Segurança (LGPD):</strong> Este email contém dados de saúde protegidos pela Lei Geral de Proteção de Dados (Lei 13.709/2018). O arquivo foi transmitido de forma criptografada e deve ser tratado com sigilo médico.
+          <strong>Aviso de Segurança (LGPD):</strong> Dados de saúde protegidos pela Lei Geral de Proteção de Dados (Lei 13.709/2018). Trate com sigilo médico.
         </p>
       </div>
     </div>
@@ -322,7 +343,7 @@ function generateFilename(mimeType: string): string {
 }
 
 /**
- * Reenvia um exame já armazenado no S3 por email.
+ * Reenvia um exame já armazenado no S3 por email (com anexo).
  */
 export async function resendExamEmail(examId: number, performedBy?: string): Promise<void> {
   const { getExamById, createAuditLog, updateExam, getDoctorConfig } = await import("./db");
@@ -337,7 +358,7 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
 
   // Baixar do S3 e descriptografar
   const { storageGet } = await import("./storage");
-  const { key, url } = await storageGet(exam.s3Key);
+  const { url } = await storageGet(exam.s3Key);
   const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
   const encryptedBuffer = Buffer.from(response.data);
   const fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
@@ -353,6 +374,7 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
     fileBuffer,
     mimeType: exam.mimeType,
     filename: exam.originalFilename ?? generateFilename(exam.mimeType),
+    withAttachment: true, // reenvio sempre com anexo
   });
 
   await updateExam(examId, {
@@ -364,8 +386,70 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
   await createAuditLog({
     examId,
     action: "exam_resent_email",
-    description: `Exame reenviado por email para ${config.doctorEmail}`,
+    description: `Exame reenviado por email (com anexo) para ${config.doctorEmail}`,
     performedBy,
     metadata: JSON.stringify({ doctorEmail: config.doctorEmail }),
   });
+}
+
+/**
+ * Obtém o arquivo descriptografado do S3 para visualização no Dashboard.
+ * Retorna o buffer do arquivo e o tipo MIME.
+ */
+export async function getExamFileBuffer(examId: number): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
+  const { getExamById } = await import("./db");
+  const exam = await getExamById(examId);
+  if (!exam) throw new Error("Exame não encontrado");
+  if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
+    throw new Error("Arquivo do exame não disponível");
+  }
+
+  const { storageGet } = await import("./storage");
+  const { url } = await storageGet(exam.s3Key);
+  const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
+  const encryptedBuffer = Buffer.from(response.data);
+  const buffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
+
+  return {
+    buffer,
+    mimeType: exam.mimeType,
+    filename: exam.originalFilename ?? generateFilename(exam.mimeType),
+  };
+}
+
+/**
+ * Envia uma resposta ao paciente via WhatsApp usando Twilio.
+ */
+export async function sendWhatsAppReply(
+  toPhone: string,
+  message: string,
+): Promise<void> {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const fromWhatsApp = process.env.TWILIO_WHATSAPP_FROM;
+
+  if (!accountSid || !authToken) {
+    throw new Error("[ExamService] Credenciais Twilio não configuradas.");
+  }
+
+  // Garante formato whatsapp: no número de destino
+  const to = toPhone.startsWith("whatsapp:") ? toPhone : `whatsapp:${toPhone}`;
+  const from = fromWhatsApp
+    ? (fromWhatsApp.startsWith("whatsapp:") ? fromWhatsApp : `whatsapp:${fromWhatsApp}`)
+    : "whatsapp:+14155238886"; // número sandbox Twilio padrão
+
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
+  const params = new URLSearchParams();
+  params.append("To", to);
+  params.append("From", from);
+  params.append("Body", message);
+
+  const response = await axios.post(url, params, {
+    auth: { username: accountSid, password: authToken },
+    timeout: 30_000,
+  });
+
+  if (response.status >= 400) {
+    throw new Error(`[ExamService] Falha ao enviar WhatsApp: ${response.statusText}`);
+  }
 }

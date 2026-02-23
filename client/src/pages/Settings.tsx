@@ -21,6 +21,7 @@ export default function Settings() {
     fromName: "Portal Seguro de Exames",
     maxFileSizeMB: 10,
     pushNotificationsEnabled: true,
+    emailAttachmentEnabled: true,
   });
 
   useEffect(() => {
@@ -34,6 +35,7 @@ export default function Settings() {
         fromName: config.fromName ?? "Portal Seguro de Exames",
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
         pushNotificationsEnabled: config.pushNotificationsEnabled === 1,
+        emailAttachmentEnabled: config.emailAttachmentEnabled !== 0,
       });
     }
   }, [config]);
@@ -57,6 +59,7 @@ export default function Settings() {
       fromName: form.fromName,
       maxFileSizeBytes: Math.round(form.maxFileSizeMB * 1024 * 1024),
       pushNotificationsEnabled: form.pushNotificationsEnabled,
+      emailAttachmentEnabled: form.emailAttachmentEnabled,
     });
   };
 
@@ -207,6 +210,18 @@ export default function Settings() {
                   <Switch
                     checked={form.pushNotificationsEnabled}
                     onCheckedChange={(v) => setForm((f) => ({ ...f, pushNotificationsEnabled: v }))}
+                  />
+                </div>
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                  <div>
+                    <p className="text-sm font-medium">Enviar exame em anexo no email</p>
+                    <p className="text-xs text-muted-foreground">
+                      Quando desativado, o email é apenas uma notificação leve — o arquivo é visualizado pelo Dashboard
+                    </p>
+                  </div>
+                  <Switch
+                    checked={form.emailAttachmentEnabled}
+                    onCheckedChange={(v) => setForm((f) => ({ ...f, emailAttachmentEnabled: v }))}
                   />
                 </div>
               </CardContent>
