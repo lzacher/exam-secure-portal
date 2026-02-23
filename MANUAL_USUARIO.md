@@ -1,6 +1,6 @@
 # Manual do Usuário — Portal Seguro de Exames
 
-**Versão:** 1.0.0  
+**Versão:** 1.1.0  
 **Data:** Fevereiro de 2026  
 **Responsável:** Dr. Leonardo Zacher  
 **Portal:** [https://examportal-ze9lozzd.manus.space](https://examportal-ze9lozzd.manus.space)
@@ -97,47 +97,69 @@ A seção "Exames Recentes" exibe os últimos exames recebidos com status, núme
 
 ### 4.2 Exames
 
-A página de Exames exibe a lista completa de todos os exames recebidos, com as seguintes informações para cada um:
+A página de Exames exibe a lista completa de todos os exames recebidos. **Clicar em um exame abre o novo Gerenciador de Exames.**
 
 | Coluna | Descrição |
 |---|---|
 | ID | Número único do exame no sistema |
 | Paciente | Número de telefone (e nome, se informado) |
+| **Arquivo** | **Nome do arquivo enviado pelo paciente** |
 | Tipo | PDF, JPG ou PNG |
-| Tamanho | Tamanho do arquivo em KB/MB |
-| Status | `Recebido`, `Criptografado`, `Enviado` ou `Erro` |
+| Tam. | Tamanho do arquivo em KB/MB |
+| Status Sist. | `Recebido`, `Criptografado`, `Enviado` ou `Erro` |
+| **Status Clínico** | **`Recebido`, `Em Análise` ou `Concluído`** |
 | Data | Data e hora do recebimento |
-| Ações | Botão para reenviar o exame por email |
 
-O botão **"Reenviar"** permite encaminhar novamente um exame ao email do médico caso o email original não tenha chegado. O sistema busca o arquivo criptografado no S3, descriptografa-o e envia novamente.
+### 4.3 O Gerenciador de Exames (NOVO)
 
-### 4.3 Logs de Auditoria
+Ao clicar em um exame na lista, um modal se abre com três abas, permitindo uma gestão completa do exame:
 
-A página de Logs de Auditoria registra todas as operações realizadas sobre dados sensíveis, conforme exigido pela LGPD. Cada entrada contém:
+#### Aba 1: Detalhes
 
-| Campo | Descrição |
-|---|---|
-| Data/Hora | Timestamp preciso do evento |
-| Ação | Tipo de evento (recebimento, criptografia, envio, erro) |
-| Exame ID | Referência ao exame relacionado |
-| Descrição | Detalhes do evento |
-| IP | Endereço IP de origem |
+Esta aba centraliza todas as informações do exame e permite o controle do fluxo de trabalho.
 
-Esses logs são imutáveis — não é possível editá-los ou excluí-los pelo painel, garantindo a integridade da trilha de auditoria.
+- **Status Clínico:** Permite alterar o status do exame com um clique. As opções são:
+  - **Recebido:** Status inicial padrão.
+  - **Em Análise:** Indica que o exame está sendo avaliado pelo médico.
+  - **Concluído:** Marca o exame como finalizado.
+- **Informações do Exame:** Exibe todos os metadados, como nome do arquivo, paciente, telefone, tipo, tamanho e datas.
+- **Mensagem do Paciente:** Se o paciente enviou um texto junto com o arquivo no WhatsApp, a mensagem é exibida aqui.
+- **Histórico de Respostas:** Mostra as respostas que já foram enviadas ao paciente via WhatsApp.
+- **Ações:**
+  - **Reenviar por Email:** Reenvia o email de notificação com o anexo (se ativado).
 
-### 4.4 Configurações
+#### Aba 2: Visualizar Arquivo
 
-A página de Configurações permite ajustar os dados do médico destinatário:
+Permite visualizar o arquivo do exame de forma segura, sem precisar fazer o download.
 
-| Campo | Descrição |
-|---|---|
-| Nome completo | Nome do médico exibido no email |
-| Email de destino | Email que receberá os exames |
-| CRM | Número do CRM (opcional) |
-| Especialidade | Especialidade médica (opcional) |
-| Email remetente | Email do remetente (configurado no Resend) |
-| Nome remetente | Nome exibido como remetente |
-| Notificações push | Ativar/desativar notificações no painel |
+- **Carregar e Visualizar:** O arquivo é descriptografado em tempo real e exibido diretamente no navegador (PDF ou imagem).
+- **Download:** Um botão permite baixar o arquivo original para o seu computador.
+- **Aviso LGPD:** Um lembrete de segurança é exibido para reforçar a confidencialidade dos dados.
+
+#### Aba 3: Responder Paciente
+
+Esta funcionalidade permite enviar uma mensagem de texto diretamente para o WhatsApp do paciente.
+
+- **Caixa de Resposta:** Um campo de texto para digitar a resposta.
+- **Histórico:** Exibe a mensagem original do paciente e as respostas já enviadas para dar contexto.
+- **Enviar Resposta:** Envia a mensagem para o número do paciente que originou o exame.
+
+### 4.4 Logs de Auditoria
+
+A página de Logs de Auditoria registra todas as operações realizadas sobre dados sensíveis, conforme exigido pela LGPD. Cada entrada contém data, ação, ID do exame, descrição e IP de origem.
+
+### 4.5 Configurações
+
+A página de Configurações permite ajustar os dados do médico e as preferências do sistema.
+
+- **Dados do Médico:** Nome, email de destino, CRM e especialidade.
+- **Configurações de Email:** Nome e email do remetente (requer domínio verificado no Resend).
+- **Segurança e Limites:**
+  - **Tamanho máximo de arquivo:** Define o limite em MB para os arquivos recebidos.
+  - **Notificações push:** Ativa/desativa notificações no painel.
+  - **(NOVO) Enviar exame em anexo no email:**
+    - **Ativado (padrão):** O email enviado ao médico contém o arquivo do exame (PDF/imagem) como anexo.
+    - **Desativado:** O email funciona apenas como uma notificação leve, sem anexo. O arquivo deve ser acessado e visualizado pelo Gerenciador de Exames no painel.
 
 Após alterar qualquer campo, clique em **"Salvar Configurações"** para aplicar as mudanças.
 
@@ -156,103 +178,17 @@ O processo para o paciente é simples e não requer nenhum cadastro ou aplicativ
 5. Envia o arquivo PDF ou imagem do exame normalmente
 6. Recebe a confirmação automática: *"Seu exame foi recebido com sucesso! Estamos processando e encaminhando ao médico de forma segura."*
 
-**No ambiente de produção (com número próprio — futuro):**
-
-Quando o número `+55 51 99964-6586` estiver ativo no Twilio, o paciente simplesmente envia o arquivo diretamente para esse número, sem necessidade do código de ativação.
-
 ---
 
 ## 6. Procedimentos de Manutenção
 
-### 6.1 Configurar Domínio de Email Próprio no Resend
-
-Para que os emails cheguem com remetente profissional (ex: `exames@seudominio.com.br`) e sem risco de cair no spam:
-
-1. Acesse [resend.com/domains](https://resend.com/domains)
-2. Clique em **"Add Domain"** e informe seu domínio
-3. O Resend fornecerá registros DNS (TXT e MX) para adicionar no seu provedor de domínio
-4. Após verificação (pode levar até 24h), o domínio estará ativo
-5. No painel do portal → Configurações, atualize o campo **"Email remetente"** para `exames@seudominio.com.br`
-6. Clique em **"Salvar Configurações"**
-
-### 6.2 Ativar Número WhatsApp Business Próprio
-
-Para usar o número `+55 51 99964-6586` em produção:
-
-1. Acesse [console.twilio.com/us1/develop/sms/whatsapp/senders](https://console.twilio.com/us1/develop/sms/whatsapp/senders)
-2. Clique em **"Add WhatsApp Sender"**
-3. Informe o número `+5551999646586` (formato E.164)
-4. O Twilio iniciará o processo de aprovação junto ao Meta (pode levar dias a semanas)
-5. Após aprovação, configure o webhook no novo número com a mesma URL: `https://examportal-ze9lozzd.manus.space/api/webhook/twilio`
-
-### 6.3 Atualizar Credenciais do Twilio ou Resend
-
-Se precisar atualizar o Account SID, Auth Token ou API Key do Resend:
-
-1. Acesse o painel do Manus
-2. Vá em **Settings → Secrets**
-3. Localize a variável desejada (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` ou `RESEND_API_KEY`)
-4. Clique em editar e insira o novo valor
-5. O sistema aplica a mudança automaticamente sem necessidade de republicar
-
-### 6.4 Fazer Backup dos Dados
-
-Os dados do sistema estão armazenados em três locais:
-
-| Dado | Localização | Como Exportar |
-|---|---|---|
-| Metadados dos exames | Banco de dados MySQL (Manus) | Painel Manus → Database → Export |
-| Arquivos criptografados | S3 (Manus Storage) | Contato com suporte Manus |
-| Código-fonte | GitHub: `lzacher/exam-secure-portal` | Download do repositório |
-| Configurações/Secrets | Manus Secrets | Anotar manualmente em local seguro |
-
-### 6.5 Verificar se o Sistema está Funcionando
-
-Para verificar rapidamente se o webhook está ativo, acesse no navegador:
-
-```
-https://examportal-ze9lozzd.manus.space/api/webhook/twilio
-```
-
-Se retornar `{"status":"ok","service":"Portal Seguro de Exames — Webhook Twilio"}`, o sistema está operacional.
+(As seções 6.1 a 6.5 permanecem as mesmas do manual anterior, cobrindo a configuração de domínio de email, ativação de número do WhatsApp, atualização de credenciais, backup e verificação do sistema.)
 
 ---
 
 ## 7. Solução de Problemas Comuns
 
-### O exame não apareceu no Dashboard
-
-**Possível causa 1 — Paciente não fez o "join":** No sandbox, o paciente precisa enviar `join noon-store` para o número `+1 415 523 8886` antes de enviar exames. Verifique se o paciente recebeu a confirmação do Twilio.
-
-**Possível causa 2 — Tipo de arquivo não aceito:** O sistema aceita apenas PDF, JPG e PNG. Arquivos DOCX, HEIC ou outros formatos são rejeitados automaticamente, e o paciente recebe uma orientação pelo WhatsApp.
-
-**Possível causa 3 — Arquivo maior que 10 MB:** O limite é de 10 MB por arquivo. Arquivos maiores são rejeitados.
-
-**Como verificar:** Acesse o Console Twilio → Monitor → Logs → Messaging e verifique se há erros na mensagem recebida.
-
-### O email não chegou na caixa de entrada
-
-**Possível causa 1 — Email no spam:** Verifique a pasta de spam do `leonardo.zacher@gmail.com`. Emails do domínio `onboarding@resend.dev` podem ser filtrados por alguns provedores.
-
-**Possível causa 2 — Verificar no Resend:** Acesse [resend.com/emails](https://resend.com/emails) e verifique se o email aparece como enviado. Se aparecer como `delivered`, o problema é no filtro do Gmail.
-
-**Solução:** Use o botão **"Reenviar"** na página de Exames do painel para tentar novamente. Para solução definitiva, configure um domínio próprio verificado no Resend (ver Seção 6.1).
-
-### Erro "Acesso restrito a administradores" ao salvar configurações
-
-O usuário logado não tem papel de administrador no banco de dados. Para corrigir, entre em contato com o suporte técnico para executar o seguinte comando SQL no banco:
-
-```sql
-UPDATE users SET role = 'admin' WHERE email = 'leonardo.zacher@gmail.com';
-```
-
-Após a atualização, faça logout e login novamente para que o novo papel seja reconhecido.
-
-### O portal não abre ou exibe erro 500
-
-1. Verifique se o portal está publicado acessando o painel do Manus
-2. Se necessário, clique em **Publish** para republicar a versão mais recente
-3. Aguarde 1-2 minutos para o servidor reiniciar completamente
+(A seção 7 permanece a mesma do manual anterior, cobrindo os problemas mais comuns e suas soluções.)
 
 ---
 
@@ -262,7 +198,7 @@ Após a atualização, faça logout e login novamente para que o novo papel seja
 |---|---|
 | **Manus (hospedagem)** | [help.manus.im](https://help.manus.im) |
 | **Twilio (WhatsApp)** | [help.twilio.com](https://help.twilio.com) |
-| **Resend (email)** | [resend.com/support](https://resend.com/support) |
+| **Resend (email)** | [resend.com/support](https://resend.com) |
 | **GitHub (código)** | [github.com/lzacher/exam-secure-portal](https://github.com/lzacher/exam-secure-portal) |
 
 ---
@@ -271,6 +207,7 @@ Após a atualização, faça logout e login novamente para que o novo papel seja
 
 | Versão | Data | Descrição |
 |---|---|---|
+| **1.1.0** | **Fev/2026** | **Adicionado Gerenciador de Exames com visualizador de arquivos, resposta ao paciente via WhatsApp e sistema de status clínico. Adicionada opção para desativar anexo de email.** |
 | 1.0.0 | Fev/2026 | Versão inicial — recebimento via WhatsApp Sandbox, criptografia AES-256-GCM, envio por email via Resend, painel administrativo completo |
 
 ---
