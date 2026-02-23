@@ -10,12 +10,14 @@
 | Item | Valor |
 |---|---|
 | **Nome do projeto** | Portal Seguro de Exames |
-| **Versão atual** | 1.1.0 |
+| **Versão atual** | 1.2.0 |
+| **Checkpoint publicado** | `74936024` |
 | **Repositório GitHub** | `lzacher/exam-secure-portal` (privado) |
 | **URL de produção** | https://examportal-ze9lozzd.manus.space |
 | **Plataforma de hospedagem** | Manus (manus.im) |
 | **Banco de dados** | TiDB Cloud (MySQL compatível) |
 | **Armazenamento de arquivos** | S3 (gerenciado pelo Manus) |
+| **Última atualização** | 23/02/2026 |
 
 ---
 
@@ -28,7 +30,9 @@ O Portal Seguro de Exames permite que pacientes enviem arquivos de exames médic
 3. Armazena o arquivo criptografado no **S3**
 4. Envia um **email de notificação** ao médico via **Resend** (com ou sem anexo, conforme configuração)
 5. Registra **logs de auditoria** para conformidade com a **LGPD**
-6. Disponibiliza um **painel administrativo** para o médico visualizar exames, responder ao paciente e gerenciar o fluxo clínico
+6. Disponibiliza um **painel administrativo** para o médico visualizar exames, responder ao paciente via WhatsApp e gerenciar o fluxo clínico
+
+**Fluxo validado em produção em 23/02/2026** pelo Dr. Leonardo Zacher — todos os 7 passos do fluxo completo testados e confirmados funcionando.
 
 ---
 
@@ -45,6 +49,7 @@ O Portal Seguro de Exames permite que pacientes enviem arquivos de exames médic
 | **Armazenamento** | AWS S3 (via Manus) |
 | **Criptografia** | AES-256-GCM (Node.js crypto nativo) |
 | **Gerenciador de pacotes** | pnpm |
+| **Testes** | Vitest (13 testes, todos passando) |
 
 ---
 
@@ -54,7 +59,7 @@ O Portal Seguro de Exames permite que pacientes enviem arquivos de exames médic
 exam-secure-portal/
 ├── client/src/pages/
 │   ├── Home.tsx            — Landing pública com instruções para pacientes
-│   ├── Dashboard.tsx       — Painel com estatísticas gerais
+│   ├── Dashboard.tsx       — Painel com estatísticas gerais e exames recentes
 │   ├── Exams.tsx           — Lista de exames + Gerenciador de Exames (modal)
 │   ├── Settings.tsx        — Configurações do médico e do sistema
 │   └── AuditLogs.tsx       — Logs de auditoria LGPD
@@ -64,14 +69,18 @@ exam-secure-portal/
 │   ├── webhookTwilio.ts    — Webhook POST /api/webhook/twilio
 │   ├── crypto.ts           — Criptografia/descriptografia AES-256-GCM
 │   ├── db.ts               — Queries do banco de dados (Drizzle)
-│   └── storage.ts          — Upload/download S3
+│   ├── storage.ts          — Upload/download S3
+│   ├── auth.logout.test.ts — Testes de autenticação
+│   └── exam.test.ts        — Testes dos módulos principais (12 testes)
 ├── drizzle/
-│   ├── schema.ts           — Schema completo do banco de dados
-│   ├── 0000 a 0005         — Migrações SQL
+│   ├── schema.ts           — Schema completo do banco de dados (versão 1.2.0)
+│   ├── 0000_safe_shatterstar.sql
+│   ├── 0001_familiar_puppet_master.sql
+│   ├── 0002_lame_lockjaw.sql
+│   └── 0003_all_new_features.sql  — Migração mais recente (v1.1.0)
 ├── CONTEXTO_MANUS.md       — Este arquivo (leia primeiro!)
-├── MANUAL_USUARIO.md       — Manual do usuário v1.1.0
-├── TECHNICAL.md            — Documentação técnica v1.0.0
-└── TECHNICAL_v1.1.0.md     — Documentação técnica das novas funcionalidades
+├── MANUAL_USUARIO.md       — Manual do usuário v1.2.0
+└── TECHNICAL.md            — Documentação técnica v1.1.0
 ```
 
 ---
@@ -94,13 +103,14 @@ Todas as variáveis abaixo são gerenciadas pelo Manus em **Settings → Secrets
 
 ## 6. Banco de Dados — Tabelas e Campos Principais
 
-### Tabela `exams`
+### Tabela `exams` (versão atual — 21 colunas)
 
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `id` | INT PK | ID único do exame |
 | `patientPhone` | VARCHAR(32) | Número do paciente (formato E.164) |
 | `patientName` | VARCHAR(256) | Nome extraído da mensagem, se disponível |
+| `twilioMessageSid` | VARCHAR(64) | SID único da mensagem no Twilio |
 | `mimeType` | VARCHAR(64) | Tipo do arquivo: `application/pdf`, `image/jpeg`, `image/png` |
 | `originalFilename` | VARCHAR(256) | Nome original do arquivo |
 | `fileSize` | BIGINT | Tamanho em bytes |
@@ -108,22 +118,28 @@ Todas as variáveis abaixo são gerenciadas pelo Manus em **Settings → Secrets
 | `encryptionIv` | VARCHAR(64) | IV do AES-256-GCM em hex |
 | `encryptionTag` | VARCHAR(64) | Auth tag do AES-256-GCM em hex |
 | `status` | ENUM | `received`, `encrypted`, `sent`, `error` |
+| `errorMessage` | TEXT | Mensagem de erro (quando aplicável) |
+| `sentToEmail` | VARCHAR(320) | Email do médico para quem foi enviado |
+| `sentAt` | TIMESTAMP | Data/hora do envio |
 | `messageBody` | TEXT | Mensagem original do paciente via WhatsApp |
 | `replyText` | TEXT | Texto da resposta enviada ao paciente |
 | `repliedAt` | TIMESTAMP | Data/hora da resposta |
 | `replySent` | INT | Flag: 1 = resposta enviada |
 | `clinicalStatus` | ENUM | `received`, `in_review`, `completed` |
-| `sentToEmail` | VARCHAR(320) | Email do médico para quem foi enviado |
+| `createdAt` | TIMESTAMP | Data/hora de criação |
+| `updatedAt` | TIMESTAMP | Data/hora da última atualização |
 
-### Tabela `doctor_configs`
+### Tabela `doctor_configs` (versão atual — 10 colunas)
 
 | Campo | Tipo | Descrição |
 |---|---|---|
+| `id` | INT PK | Identificador (sempre 1) |
 | `doctorName` | VARCHAR(256) | Nome do médico destinatário |
 | `doctorEmail` | VARCHAR(320) | Email de destino dos exames |
 | `doctorCrm` | VARCHAR(32) | CRM do médico |
 | `specialty` | VARCHAR(128) | Especialidade médica |
 | `fromEmail` | VARCHAR(320) | Email remetente (Resend) |
+| `fromName` | VARCHAR(128) | Nome exibido no remetente |
 | `maxFileSizeBytes` | BIGINT | Tamanho máximo de arquivo aceito |
 | `pushNotificationsEnabled` | INT | 1 = notificações push ativas |
 | `emailAttachmentEnabled` | INT | 1 = envia arquivo em anexo no email |
@@ -152,7 +168,7 @@ Todas as variáveis abaixo são gerenciadas pelo Manus em **Settings → Secrets
 | `exams.getFileData` | query | Descriptografa e retorna arquivo em base64 |
 | `exams.replyToPatient` | mutation | Envia resposta ao paciente via WhatsApp |
 | `exams.updateClinicalStatus` | mutation | Atualiza status clínico |
-| `exams.resend` | mutation | Reenvia exame por email (sempre com anexo) |
+| `exams.resend` | mutation | Reenvia exame por email |
 | `exams.stats` | query | Estatísticas do dashboard |
 | `config.get` | query | Obtém configuração do médico |
 | `config.upsert` | mutation | Salva configuração do médico |
@@ -187,24 +203,23 @@ Banco TiDB — registro em `exams` + `audit_logs`
 Painel Administrativo (médico)
     ├── Visualiza arquivo (descriptografa on-demand)
     ├── Atualiza status clínico
-    └── Responde ao paciente via WhatsApp
+    └── Responde ao paciente via WhatsApp → status → "completed"
 ```
 
 ---
 
-## 9. Como Fazer Deploy de Atualizações
+## 9. Como Fazer Deploy de Atualizações via Manus AI
 
-O processo correto para atualizar o projeto em produção é:
+O processo correto para atualizar o projeto em produção usando o Manus AI:
 
-1. Fazer as alterações no código localmente (clonar `lzacher/exam-secure-portal`)
-2. Commitar e fazer `git push origin main`
-3. Acessar o painel do Manus em [manus.im](https://manus.im)
-4. Abrir o projeto `exam-secure-portal`
-5. Clicar no **ícone do GitHub** na barra superior para detectar os novos commits
-6. Clicar em **Publish** para republicar
-7. O Manus executa automaticamente `pnpm db:push` para aplicar as migrações
+1. Iniciar nova tarefa no Manus e referenciar o repositório `lzacher/exam-secure-portal`
+2. Fazer as alterações necessárias no código
+3. Se houver alterações no schema do banco, executar `pnpm db:push` no terminal do sandbox
+4. Solicitar ao Manus AI para salvar um checkpoint (`webdev_save_checkpoint`)
+5. Aguardar a confirmação com o `version_id`
+6. Clicar em **Publish** no cabeçalho superior direito do painel de gerenciamento (Management UI)
 
-> **Importante:** As migrações do banco são aplicadas automaticamente pelo Manus durante o deploy. Nunca execute `db:push` manualmente em produção sem ter certeza do estado atual do banco.
+> **Atenção crítica:** Se a nova versão incluir novas colunas no banco de dados, é **obrigatório** executar `pnpm db:push` antes de publicar. A ausência deste passo causa erro silencioso "Unknown column" no Drizzle ORM, fazendo as queries falharem sem mensagem de erro visível no frontend (ex: lista de exames aparece vazia).
 
 ---
 
@@ -232,28 +247,43 @@ Para testar, o paciente deve enviar `join noon-store` para o número do sandbox 
 
 ---
 
-## 12. Bugs Corrigidos (Histórico)
+## 12. Bugs Corrigidos (Histórico Completo)
 
-| Bug | Solução aplicada |
-|---|---|
-| Sidebar não aparecia após login | `oauth.ts` redireciona para `/dashboard` após login bem-sucedido |
-| Validação de assinatura Twilio falhando | URL fixa do portal adicionada como primeira variação na validação |
-| `fromEmail` inválido | Corrigido para `onboarding@resend.dev` (domínio de teste Resend) |
-| Webhook recebia mas não processava | Fluxo completo testado e corrigido com URL fixa |
-
----
-
-## 13. Próximos Passos Sugeridos (Fase de Testes)
-
-Durante a fase de testes, os problemas mais comuns a verificar são:
-
-- Recebimento correto do arquivo via WhatsApp Sandbox
-- Exibição do arquivo no visualizador do painel (PDF e imagens)
-- Envio de resposta ao paciente via WhatsApp
-- Funcionamento correto das transições de status clínico
-- Recebimento do email de notificação pelo médico
-- Correto registro nos logs de auditoria
+| Data | Bug | Solução aplicada |
+|---|---|---|
+| 22/02/2026 | Sidebar não aparecia após login | `oauth.ts` redireciona para `/dashboard` após login bem-sucedido |
+| 22/02/2026 | Validação de assinatura Twilio falhando | URL fixa do portal adicionada como primeira variação na validação |
+| 22/02/2026 | `fromEmail` inválido | Corrigido para `onboarding@resend.dev` (domínio de teste Resend) |
+| 22/02/2026 | Webhook recebia mas não processava | Fluxo completo testado e corrigido com URL fixa |
+| **23/02/2026** | **Lista de exames vazia no Dashboard** | **Migração `0003_all_new_features.sql` aplicada manualmente ao banco de produção. Colunas faltantes: `clinicalStatus`, `replyText`, `repliedAt`, `replySent`, `messageBody` (tabela `exams`) e `emailAttachmentEnabled` (tabela `doctor_configs`). Causa: migrações do GitHub não haviam sido aplicadas ao banco. Sintoma: erro silencioso "Unknown column" no Drizzle ORM.** |
 
 ---
 
-*Arquivo gerado em fevereiro de 2026. Atualizar sempre que houver mudanças significativas na arquitetura ou configuração do projeto.*
+## 13. Estado Atual do Sistema (23/02/2026)
+
+O sistema está **completamente operacional** em produção. O fluxo completo foi validado pelo Dr. Leonardo Zacher:
+
+- Paciente enviou PDF via WhatsApp → sistema respondeu automaticamente
+- Exame apareceu no Dashboard com contadores corretos (5 exames, todos "Enviados")
+- Médico visualizou o exame pelo painel e respondeu ao paciente
+- Paciente recebeu a resposta via WhatsApp
+- Status clínico atualizado automaticamente para "Concluído"
+- Notificação push por email recebida corretamente em `leonardo.zacher@gmail.com`
+
+**13 testes unitários passando.** Sem erros de TypeScript ou LSP.
+
+---
+
+## 14. Próximos Passos Sugeridos
+
+| Prioridade | Melhoria | Descrição |
+|---|---|---|
+| Alta | Domínio de email verificado | Configurar domínio próprio no Resend para remetente profissional |
+| Alta | WhatsApp Business de produção | Migrar do sandbox (+1 415 523 8886) para número próprio (+55 51 99964-6586) |
+| Média | Nome do paciente no cadastro | Solicitar nome do paciente na primeira mensagem para exibir no Dashboard |
+| Média | Múltiplos médicos | Suporte a roteamento por número Twilio para múltiplos destinatários |
+| Baixa | Exportação de relatórios | Exportar lista de exames em CSV/PDF para fins administrativos |
+
+---
+
+*Arquivo atualizado em 23/02/2026. Atualizar sempre que houver mudanças significativas na arquitetura, configuração ou correções de bugs do projeto.*

@@ -52,4 +52,7 @@
 ## Documentação
 - [x] Criar TECHNICAL.md — documentação técnica completa para programadores
 - [x] Criar MANUAL_USUARIO.md — manual do usuário com configurações e tokens
-- [x] Dashboard mostra contadores mas lista de exames vazia — corrigido: migrações do banco aplicadas manualmente (colunas clinicalStatus, replyText, repliedAt, replySent, messageBody e emailAttachmentEnabled adicionadas)
+- [x] Dashboard mostra contadores mas lista de exames vazia — corrigido: migrações do banco aplicadas manualmente
+- [x] Atualizar TECHNICAL.md para v1.1.0 com novas colunas, histórico de bugs e procedimento de publicação
+- [x] Atualizar MANUAL_USUARIO.md para v1.2.0 com fluxo validado e procedimento de publicação (Seção 7)
+- [x] Atualizar CONTEXTO_MANUS.md para v1.2.0 com estado atual, bugs corrigidos e próximos passos — corrigido: migrações do banco aplicadas manualmente (colunas clinicalStatus, replyText, repliedAt, replySent, messageBody e emailAttachmentEnabled adicionadas)

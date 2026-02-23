@@ -1,6 +1,6 @@
 # Manual do Usuário — Portal Seguro de Exames
 
-**Versão:** 1.1.0  
+**Versão:** 1.2.0  
 **Data:** Fevereiro de 2026  
 **Responsável:** Dr. Leonardo Zacher  
 **Portal:** [https://examportal-ze9lozzd.manus.space](https://examportal-ze9lozzd.manus.space)
@@ -13,7 +13,7 @@
 
 O Portal Seguro de Exames é um sistema que permite que pacientes enviem seus exames médicos (PDF ou imagens) diretamente pelo WhatsApp. O sistema recebe o arquivo, criptografa-o automaticamente para proteção dos dados sensíveis conforme a LGPD, e o encaminha por email ao médico responsável.
 
-O paciente não precisa instalar nenhum aplicativo — basta enviar o arquivo pelo WhatsApp normalmente. O médico recebe o exame na caixa de entrada do email configurado, com todos os dados do paciente e um aviso de sigilo médico.
+O paciente não precisa instalar nenhum aplicativo — basta enviar o arquivo pelo WhatsApp normalmente. O médico recebe o exame na caixa de entrada do email configurado, com todos os dados do paciente e um aviso de sigilo médico. Pelo painel administrativo, o médico pode visualizar o arquivo, alterar o status clínico e responder diretamente ao paciente via WhatsApp.
 
 ---
 
@@ -62,6 +62,7 @@ O Resend é o serviço responsável por enviar os exames por email ao médico.
 | **Plataforma de Hospedagem** | Manus (manus.im) |
 | **Login do Administrador** | `leonardo.zacher@gmail.com` (via Manus OAuth) |
 | **Chave de Criptografia** | `b924****41d7` *(ver Manus Secrets — NUNCA ALTERAR)* |
+| **Versão Publicada (checkpoint)** | `74936024` |
 
 > **CRÍTICO:** A chave de criptografia (`ENCRYPTION_KEY`) **nunca deve ser alterada** após o sistema entrar em produção. Se ela for alterada, todos os exames já armazenados no S3 se tornarão ilegíveis, pois foram criptografados com a chave original.
 
@@ -90,59 +91,41 @@ A página inicial do painel exibe um resumo do sistema em tempo real:
 |---|---|
 | Total de Exames | Quantidade total de exames recebidos |
 | Enviados com Sucesso | Exames encaminhados ao email do médico |
+| Processando | Exames aguardando processamento |
 | Com Erro | Exames que falharam no processamento |
-| Últimas 24 horas | Exames recebidos nas últimas 24 horas |
 
-A seção "Exames Recentes" exibe os últimos exames recebidos com status, número do paciente e data.
+A seção "Exames Recentes" exibe os últimos 5 exames recebidos com status, número do paciente e data.
 
 ### 4.2 Exames
 
-A página de Exames exibe a lista completa de todos os exames recebidos. **Clicar em um exame abre o novo Gerenciador de Exames.**
+A página de Exames exibe a lista completa de todos os exames recebidos. Clicar em um exame abre o Gerenciador de Exames.
 
 | Coluna | Descrição |
 |---|---|
 | ID | Número único do exame no sistema |
 | Paciente | Número de telefone (e nome, se informado) |
-| **Arquivo** | **Nome do arquivo enviado pelo paciente** |
+| Arquivo | Nome do arquivo enviado pelo paciente |
 | Tipo | PDF, JPG ou PNG |
 | Tam. | Tamanho do arquivo em KB/MB |
 | Status Sist. | `Recebido`, `Criptografado`, `Enviado` ou `Erro` |
-| **Status Clínico** | **`Recebido`, `Em Análise` ou `Concluído`** |
+| Status Clínico | `Recebido`, `Em Análise` ou `Concluído` |
 | Data | Data e hora do recebimento |
 
-### 4.3 O Gerenciador de Exames (NOVO)
+### 4.3 O Gerenciador de Exames
 
 Ao clicar em um exame na lista, um modal se abre com três abas, permitindo uma gestão completa do exame:
 
-#### Aba 1: Detalhes
+**Aba 1: Detalhes**
 
-Esta aba centraliza todas as informações do exame e permite o controle do fluxo de trabalho.
+Esta aba centraliza todas as informações do exame e permite o controle do fluxo de trabalho. O campo **Status Clínico** permite alterar o andamento do exame entre "Recebido", "Em Análise" e "Concluído". A aba também exibe a mensagem original do paciente, o histórico de respostas enviadas e um botão para reenviar o email de notificação.
 
-- **Status Clínico:** Permite alterar o status do exame com um clique. As opções são:
-  - **Recebido:** Status inicial padrão.
-  - **Em Análise:** Indica que o exame está sendo avaliado pelo médico.
-  - **Concluído:** Marca o exame como finalizado.
-- **Informações do Exame:** Exibe todos os metadados, como nome do arquivo, paciente, telefone, tipo, tamanho e datas.
-- **Mensagem do Paciente:** Se o paciente enviou um texto junto com o arquivo no WhatsApp, a mensagem é exibida aqui.
-- **Histórico de Respostas:** Mostra as respostas que já foram enviadas ao paciente via WhatsApp.
-- **Ações:**
-  - **Reenviar por Email:** Reenvia o email de notificação com o anexo (se ativado).
+**Aba 2: Visualizar Arquivo**
 
-#### Aba 2: Visualizar Arquivo
+Permite visualizar o arquivo do exame de forma segura, sem precisar fazer o download. O arquivo é descriptografado em tempo real e exibido diretamente no navegador (PDF ou imagem). Um botão permite baixar o arquivo original para o computador.
 
-Permite visualizar o arquivo do exame de forma segura, sem precisar fazer o download.
+**Aba 3: Responder Paciente**
 
-- **Carregar e Visualizar:** O arquivo é descriptografado em tempo real e exibido diretamente no navegador (PDF ou imagem).
-- **Download:** Um botão permite baixar o arquivo original para o seu computador.
-- **Aviso LGPD:** Um lembrete de segurança é exibido para reforçar a confidencialidade dos dados.
-
-#### Aba 3: Responder Paciente
-
-Esta funcionalidade permite enviar uma mensagem de texto diretamente para o WhatsApp do paciente.
-
-- **Caixa de Resposta:** Um campo de texto para digitar a resposta.
-- **Histórico:** Exibe a mensagem original do paciente e as respostas já enviadas para dar contexto.
-- **Enviar Resposta:** Envia a mensagem para o número do paciente que originou o exame.
+Esta funcionalidade permite enviar uma mensagem de texto diretamente para o WhatsApp do paciente. Após o envio, o status clínico do exame é automaticamente atualizado para "Concluído" e a resposta fica registrada no histórico.
 
 ### 4.4 Logs de Auditoria
 
@@ -154,12 +137,9 @@ A página de Configurações permite ajustar os dados do médico e as preferênc
 
 - **Dados do Médico:** Nome, email de destino, CRM e especialidade.
 - **Configurações de Email:** Nome e email do remetente (requer domínio verificado no Resend).
-- **Segurança e Limites:**
-  - **Tamanho máximo de arquivo:** Define o limite em MB para os arquivos recebidos.
-  - **Notificações push:** Ativa/desativa notificações no painel.
-  - **(NOVO) Enviar exame em anexo no email:**
-    - **Ativado (padrão):** O email enviado ao médico contém o arquivo do exame (PDF/imagem) como anexo.
-    - **Desativado:** O email funciona apenas como uma notificação leve, sem anexo. O arquivo deve ser acessado e visualizado pelo Gerenciador de Exames no painel.
+- **Tamanho máximo de arquivo:** Define o limite em MB para os arquivos recebidos.
+- **Notificações push:** Ativa/desativa notificações no painel.
+- **Enviar exame em anexo no email:** Quando ativado (padrão), o email enviado ao médico contém o arquivo do exame como anexo. Quando desativado, o email funciona apenas como notificação, e o arquivo deve ser acessado pelo Gerenciador de Exames no painel.
 
 Após alterar qualquer campo, clique em **"Salvar Configurações"** para aplicar as mudanças.
 
@@ -182,17 +162,94 @@ O processo para o paciente é simples e não requer nenhum cadastro ou aplicativ
 
 ## 6. Procedimentos de Manutenção
 
-(As seções 6.1 a 6.5 permanecem as mesmas do manual anterior, cobrindo a configuração de domínio de email, ativação de número do WhatsApp, atualização de credenciais, backup e verificação do sistema.)
+### 6.1 Configurar Domínio de Email Profissional (Resend)
+
+Para substituir o remetente `onboarding@resend.dev` por um email profissional (ex: `exames@seudominio.com.br`):
+
+1. Acesse [resend.com/domains](https://resend.com/domains)
+2. Clique em **"Add Domain"** e informe seu domínio
+3. Configure os registros DNS indicados pelo Resend no painel do seu provedor de domínio
+4. Aguarde a verificação (pode levar até 48 horas)
+5. No painel do portal, acesse **Configurações** e atualize o campo **"Email Remetente"**
+
+### 6.2 Ativar Número WhatsApp Business Próprio
+
+Para migrar do sandbox para o número `+55 51 99964-6586` (ou outro número próprio):
+
+1. No Console Twilio, acesse **Messaging → Senders → WhatsApp Senders**
+2. Solicite a aprovação do número como WhatsApp Business Sender
+3. Após aprovação, configure o webhook do novo número para: `https://examportal-ze9lozzd.manus.space/api/webhook/twilio`
+4. Pacientes poderão enviar exames diretamente, sem o código de ativação
+
+### 6.3 Atualizar Credenciais
+
+Para atualizar qualquer credencial (Twilio, Resend, etc.):
+
+1. Acesse o painel do Manus em [manus.im](https://manus.im)
+2. Abra o projeto **Portal Seguro de Exames**
+3. Acesse **Management UI → Settings → Secrets**
+4. Localize a variável e atualize o valor
+
+### 6.4 Verificação Periódica do Sistema
+
+Recomenda-se verificar mensalmente:
+
+- **Logs de Auditoria:** confirmar que não há erros recorrentes
+- **Exames com status "Erro":** investigar e reenviar se necessário
+- **Saldo Twilio:** garantir créditos suficientes para envio de mensagens
+- **Validade da API Key do Resend:** verificar se não expirou
 
 ---
 
-## 7. Solução de Problemas Comuns
+## 7. Procedimento de Publicação de Novas Versões
 
-(A seção 7 permanece a mesma do manual anterior, cobrindo os problemas mais comuns e suas soluções.)
+Sempre que o Manus AI realizar alterações no sistema, siga este procedimento para publicar a versão atualizada:
+
+### Passo 1 — Solicitar o Checkpoint
+
+Peça ao Manus AI para salvar um checkpoint. Aguarde a confirmação com o `version_id` (ex: `74936024`).
+
+### Passo 2 — Publicar pelo Painel
+
+1. Abra o painel de gerenciamento do Manus (Management UI, à direita da janela de chat)
+2. Localize o checkpoint mais recente na lista
+3. Clique no botão **"Publish"** no cabeçalho superior direito
+4. Aguarde a confirmação de publicação
+
+### Passo 3 — Verificar a Publicação
+
+Após alguns instantes, acesse o portal em produção e confirme que as alterações estão visíveis:
+
+```
+https://examportal-ze9lozzd.manus.space/
+```
+
+### Passo 4 — Confirmar o GitHub
+
+O checkpoint salva automaticamente o código no repositório GitHub. Para confirmar:
+
+```
+https://github.com/lzacher/exam-secure-portal
+```
+
+> **Atenção com migrações de banco:** Se a nova versão incluir alterações no banco de dados (novas colunas ou tabelas), o Manus AI deve executar `pnpm db:push` antes da publicação. A ausência deste passo pode causar erros silenciosos no sistema, como a lista de exames aparecer vazia no Dashboard.
 
 ---
 
-## 8. Contatos de Suporte
+## 8. Solução de Problemas Comuns
+
+| Problema | Causa Provável | Solução |
+|---|---|---|
+| Paciente envia exame mas não recebe confirmação | Webhook não configurado ou credenciais Twilio incorretas | Verificar URL do webhook no Console Twilio e credenciais no Manus Secrets |
+| Dashboard mostra contadores mas lista de exames vazia | Migração de banco não aplicada | Solicitar ao Manus AI que execute `pnpm db:push` |
+| Email não chega ao médico | API Key do Resend inválida ou expirada | Verificar/renovar a API Key no painel do Resend |
+| Erro ao visualizar arquivo no painel | Arquivo não encontrado no S3 ou chave de criptografia alterada | Verificar se `ENCRYPTION_KEY` não foi alterada; verificar logs de auditoria |
+| Login não funciona | Cookie de sessão expirado | Limpar cookies do navegador e tentar novamente |
+| Paciente não consegue enviar (sandbox) | Código de ativação não enviado | Paciente deve enviar `join noon-store` para `+1 415 523 8886` antes do primeiro uso |
+
+---
+
+## 9. Contatos de Suporte
 
 | Serviço | Suporte |
 |---|---|
@@ -203,13 +260,14 @@ O processo para o paciente é simples e não requer nenhum cadastro ou aplicativ
 
 ---
 
-## 9. Histórico de Versões
+## 10. Histórico de Versões
 
 | Versão | Data | Descrição |
 |---|---|---|
-| **1.1.0** | **Fev/2026** | **Adicionado Gerenciador de Exames com visualizador de arquivos, resposta ao paciente via WhatsApp e sistema de status clínico. Adicionada opção para desativar anexo de email.** |
-| 1.0.0 | Fev/2026 | Versão inicial — recebimento via WhatsApp Sandbox, criptografia AES-256-GCM, envio por email via Resend, painel administrativo completo |
+| **1.2.0** | **23/02/2026** | **Fluxo completo validado em produção pelo Dr. Leonardo Zacher. Correção crítica de migração de banco (colunas clinicalStatus, replyText, repliedAt, replySent, messageBody, emailAttachmentEnabled). Adicionado procedimento de publicação (Seção 7). Adicionada tabela de solução de problemas atualizada.** |
+| 1.1.0 | 23/02/2026 | Gerenciador de Exames com visualizador de arquivos, resposta ao paciente via WhatsApp e sistema de status clínico. Adicionada opção para desativar anexo de email. |
+| 1.0.0 | 22/02/2026 | Versão inicial — recebimento via WhatsApp Sandbox, criptografia AES-256-GCM, envio por email via Resend, painel administrativo completo |
 
 ---
 
-*Este documento foi gerado automaticamente pelo Manus AI em fevereiro de 2026 e deve ser atualizado sempre que houver mudanças nas configurações ou funcionalidades do sistema.*
+*Este documento foi gerado e atualizado pelo Manus AI em fevereiro de 2026 e deve ser revisado sempre que houver mudanças nas configurações ou funcionalidades do sistema.*
