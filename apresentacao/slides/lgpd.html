@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(251,191,36,0.1);
+            border-bottom: 2px solid #fbbf24;
+            padding: 16px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #fbbf24;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(251,191,36,0.15);
+            border: 1px solid #fbbf24;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 22px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .law-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(251,191,36,0.12);
+            border: 1px solid rgba(251,191,36,0.45);
+            padding: 5px 14px;
+            font-size: 11px; font-weight: 700; color: #fbbf24;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .content-area {
+            position: relative; z-index: 2;
+            display: flex;
+            gap: 40px;
+            padding: 24px 50px 0;
+        }
+        /* LEFT: audit log table */
+        .left-col { flex: 1.1; }
+        .col-title {
+            font-size: 10px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 12px;
+        }
+        .col-title.amber { color: #fbbf24; }
+        .col-title.blue { color: #60a5fa; }
+        .audit-table { width: 100%; border-collapse: collapse; }
+        .audit-table thead tr {
+            border-bottom: 1.5px solid rgba(251,191,36,0.4);
+        }
+        .audit-table th {
+            font-size: 10px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1.5px; padding: 7px 10px;
+            text-align: left;
+        }
+        .audit-table th:first-child { color: rgba(255,255,255,0.45); width: 36px; }
+        .audit-table th:nth-child(2) { color: rgba(255,255,255,0.45); width: 220px; }
+        .audit-table th:last-child { color: rgba(255,255,255,0.45); }
+        .audit-table td {
+            font-size: 12px; padding: 7px 10px;
+            border-bottom: 1px solid rgba(96,165,250,0.1);
+            vertical-align: middle;
+        }
+        .audit-table tr:last-child td { border-bottom: none; }
+        .audit-table td:first-child { text-align: center; }
+        .event-code {
+            font-family: 'Roboto', monospace;
+            font-size: 11px; color: #fbbf24;
+            background: rgba(251,191,36,0.08);
+            border: 1px solid rgba(251,191,36,0.2);
+            padding: 2px 8px;
+            display: inline-block;
+        }
+        .event-desc { color: rgba(255,255,255,0.65); font-size: 11px; }
+
+        /* RIGHT: security measures */
+        .right-col { width: 380px; }
+        .measure-item {
+            display: flex; align-items: flex-start; gap: 12px;
+            margin-bottom: 14px;
+        }
+        .measure-icon {
+            width: 34px; height: 34px;
+            background: rgba(34,197,94,0.1);
+            border: 1.5px solid rgba(34,197,94,0.4);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px; color: #22c55e;
+            flex-shrink: 0;
+        }
+        .measure-body { flex: 1; }
+        .measure-title {
+            font-size: 13px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 2px;
+        }
+        .measure-desc {
+            font-size: 11px; color: rgba(255,255,255,0.5);
+            line-height: 1.45;
+        }
+        .h-divider {
+            height: 1px;
+            background: repeating-linear-gradient(90deg, rgba(96,165,250,0.25) 0, rgba(96,165,250,0.25) 8px, transparent 8px, transparent 16px);
+            margin: 16px 0;
+        }
+        .lgpd-ref {
+            background: rgba(251,191,36,0.07);
+            border: 1px solid rgba(251,191,36,0.35);
+            padding: 12px 14px;
+        }
+        .lgpd-ref-title {
+            font-size: 10px; font-weight: 700; color: #fbbf24;
+            text-transform: uppercase; letter-spacing: 1.5px;
+            margin-bottom: 6px;
+            display: flex; align-items: center; gap: 7px;
+        }
+        .lgpd-ref-text {
+            font-size: 11px; color: rgba(255,255,255,0.6);
+            line-height: 1.55;
+        }
+        .lgpd-ref-text strong { color: rgba(255,255,255,0.85); }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">10</div>
+        <h1>Conformidade LGPD — O que o Sistema Garante</h1>
+        <div class="law-badge"><i class="fas fa-balance-scale"></i> Lei 13.709/2018</div>
+    </div>
+
+    <div class="content-area">
+        <!-- LEFT: Audit log table -->
+        <div class="left-col">
+            <div class="col-title amber"><i class="fas fa-clipboard-list" style="margin-right:7px"></i>Eventos registrados no log de auditoria</div>
+            <table class="audit-table">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Código do Evento</th>
+                        <th>Quando Ocorre</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><i class="fas fa-file-import" style="color:#60a5fa;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_received</span></td>
+                        <td class="event-desc">Arquivo recebido via WhatsApp pelo webhook Twilio</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-lock" style="color:#fbbf24;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_encrypted</span></td>
+                        <td class="event-desc">Arquivo criptografado com AES-256-GCM</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-cloud-upload-alt" style="color:#60a5fa;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_uploaded_s3</span></td>
+                        <td class="event-desc">Arquivo criptografado enviado para o AWS S3</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-envelope" style="color:#a78bfa;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_sent_email</span></td>
+                        <td class="event-desc">Notificação de novo exame enviada ao médico</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-redo" style="color:#a78bfa;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_resent_email</span></td>
+                        <td class="event-desc">Exame reenviado por email pelo médico</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-exclamation-circle" style="color:#ef4444;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_error</span></td>
+                        <td class="event-desc">Erro no processamento do exame</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-eye" style="color:#22c55e;font-size:13px"></i></td>
+                        <td><span class="event-code">admin_viewed_exam</span></td>
+                        <td class="event-desc">Médico abriu o exame no Dashboard</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-file-alt" style="color:#22c55e;font-size:13px"></i></td>
+                        <td><span class="event-code">admin_viewed_file</span></td>
+                        <td class="event-desc">Médico visualizou o arquivo descriptografado</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-reply" style="color:#25d366;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_replied</span></td>
+                        <td class="event-desc">Médico enviou resposta ao paciente via WhatsApp</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-sync-alt" style="color:#60a5fa;font-size:13px"></i></td>
+                        <td><span class="event-code">exam_status_changed</span></td>
+                        <td class="event-desc">Status clínico atualizado (recebido / em análise / concluído)</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-cog" style="color:#94a3b8;font-size:13px"></i></td>
+                        <td><span class="event-code">config_updated</span></td>
+                        <td class="event-desc">Configurações do médico alteradas</td>
+                    </tr>
+                    <tr>
+                        <td><i class="fas fa-sign-in-alt" style="color:#fbbf24;font-size:13px"></i></td>
+                        <td><span class="event-code">admin_login</span></td>
+                        <td class="event-desc">Médico autenticado no Dashboard</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- RIGHT: Security measures + LGPD ref -->
+        <div class="right-col">
+            <div class="col-title blue"><i class="fas fa-shield-alt" style="margin-right:7px"></i>Medidas de segurança implementadas</div>
+
+            <div class="measure-item">
+                <div class="measure-icon"><i class="fas fa-lock"></i></div>
+                <div class="measure-body">
+                    <div class="measure-title">Criptografia em repouso</div>
+                    <div class="measure-desc">Arquivos criptografados com AES-256-GCM antes de qualquer armazenamento. O S3 guarda apenas bytes ilegíveis.</div>
+                </div>
+            </div>
+
+            <div class="measure-item">
+                <div class="measure-icon"><i class="fas fa-user-lock"></i></div>
+                <div class="measure-body">
+                    <div class="measure-title">Autenticação obrigatória</div>
+                    <div class="measure-desc">Acesso ao Dashboard protegido por Manus OAuth. Apenas o titular da conta pode fazer login.</div>
+                </div>
+            </div>
+
+            <div class="measure-item">
+                <div class="measure-icon"><i class="fas fa-clipboard-check"></i></div>
+                <div class="measure-body">
+                    <div class="measure-title">Logs imutáveis</div>
+                    <div class="measure-desc">Todas as operações registradas com timestamp UTC. Nenhum log pode ser excluído pelo painel.</div>
+                </div>
+            </div>
+
+            <div class="measure-item">
+                <div class="measure-icon"><i class="fas fa-eye-slash"></i></div>
+                <div class="measure-body">
+                    <div class="measure-title">Dados sensíveis não expostos</div>
+                    <div class="measure-desc">Nenhum dado de saúde exposto em URLs, logs de servidor ou respostas de API.</div>
+                </div>
+            </div>
+
+            <div class="h-divider"></div>
+
+            <div class="lgpd-ref">
+                <div class="lgpd-ref-title"><i class="fas fa-balance-scale"></i> Fundamento Legal</div>
+                <div class="lgpd-ref-text">
+                    A <strong>Lei 13.709/2018 (LGPD)</strong> classifica dados de saúde como <strong>dados sensíveis</strong>, exigindo base legal explícita para tratamento, medidas de segurança técnicas adequadas e registro das operações realizadas. O Portal Seguro de Exames atende aos artigos <strong>46, 47 e 48</strong> da lei, que tratam de segurança e prevenção de incidentes.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

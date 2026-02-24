@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        /* Diagonal accent */
+        .accent-diagonal {
+            position: absolute;
+            top: 0; right: 0;
+            width: 400px; height: 400px;
+            background: rgba(96,165,250,0.04);
+            clip-path: polygon(100% 0, 100% 100%, 0 0);
+        }
+        .accent-diagonal-2 {
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 300px; height: 300px;
+            background: rgba(251,191,36,0.03);
+            clip-path: polygon(0 100%, 100% 100%, 0 0);
+        }
+        /* Top bar */
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(96,165,250,0.1);
+            border-bottom: 2px solid #60a5fa;
+            padding: 16px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(96,165,250,0.15);
+            border: 1px solid #60a5fa;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 20px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .status-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(34,197,94,0.12);
+            border: 1px solid rgba(34,197,94,0.45);
+            padding: 5px 16px;
+            font-size: 11px; font-weight: 700; color: #22c55e;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .status-dot {
+            width: 8px; height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+        }
+        /* Center hero */
+        .hero-area {
+            position: relative; z-index: 2;
+            text-align: center;
+            padding-top: 36px;
+        }
+        .hero-label {
+            font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.35);
+            text-transform: uppercase; letter-spacing: 4px;
+            margin-bottom: 10px;
+        }
+        .hero-title {
+            font-size: 42px; font-weight: 900; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 3px;
+            line-height: 1.1;
+            margin-bottom: 6px;
+        }
+        .hero-title span { color: #60a5fa; }
+        .hero-subtitle {
+            font-size: 14px; color: rgba(255,255,255,0.45);
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        /* H-rule */
+        .h-rule {
+            position: relative; z-index: 2;
+            height: 1px;
+            background: repeating-linear-gradient(90deg, rgba(96,165,250,0.3) 0, rgba(96,165,250,0.3) 8px, transparent 8px, transparent 16px);
+            margin: 28px 50px;
+        }
+        /* Three pillars */
+        .pillars-row {
+            position: relative; z-index: 2;
+            display: flex;
+            gap: 0;
+            padding: 0 50px;
+        }
+        .pillar {
+            flex: 1;
+            text-align: center;
+            padding: 20px 24px;
+            border-right: 1px solid rgba(96,165,250,0.15);
+        }
+        .pillar:last-child { border-right: none; }
+        .pillar-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+            display: block;
+        }
+        .pillar-title {
+            font-size: 16px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 1.5px;
+            margin-bottom: 8px;
+        }
+        .pillar-desc {
+            font-size: 12px; color: rgba(255,255,255,0.5);
+            line-height: 1.6;
+        }
+        .pillar-tag {
+            display: inline-block;
+            font-size: 10px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 1px;
+            padding: 3px 12px;
+            margin-top: 10px;
+            border: 1px solid;
+        }
+        .pillar-tag.green { color: #22c55e; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.08); }
+        .pillar-tag.amber { color: #fbbf24; border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.08); }
+        .pillar-tag.blue  { color: #60a5fa; border-color: rgba(96,165,250,0.4); background: rgba(96,165,250,0.08); }
+        /* URL bar */
+        .url-bar {
+            position: relative; z-index: 2;
+            margin: 24px 50px 0;
+            background: rgba(251,191,36,0.07);
+            border: 1.5px solid rgba(251,191,36,0.4);
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .url-label {
+            font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.4);
+            text-transform: uppercase; letter-spacing: 2px;
+            white-space: nowrap;
+        }
+        .url-divider {
+            width: 1px; height: 24px;
+            background: rgba(255,255,255,0.15);
+        }
+        .url-text {
+            font-size: 16px; font-weight: 700; color: #fbbf24;
+            letter-spacing: 0.5px;
+            font-family: 'Roboto', monospace;
+        }
+        .url-version {
+            margin-left: auto;
+            font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.35);
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        /* Footer */
+        .footer-row {
+            position: relative; z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 50px 0;
+        }
+        .footer-item {
+            font-size: 10px; color: rgba(255,255,255,0.3);
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .footer-item strong { color: rgba(255,255,255,0.5); }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+    <div class="accent-diagonal"></div>
+    <div class="accent-diagonal-2"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">14</div>
+        <h1>Portal Seguro de Exames — Estado Atual</h1>
+        <div class="status-badge">
+            <div class="status-dot"></div>
+            Sistema em Produção
+        </div>
+    </div>
+
+    <div class="hero-area">
+        <div class="hero-label">Validado em 23 de Fevereiro de 2026</div>
+        <div class="hero-title">Sistema <span>Funcional</span>,<br>Seguro e em Conformidade</div>
+        <div class="hero-subtitle">Fluxo completo testado e aprovado · 5 exames processados</div>
+    </div>
+
+    <div class="h-rule"></div>
+
+    <div class="pillars-row">
+        <div class="pillar">
+            <span class="pillar-icon"><i class="fas fa-check-circle" style="color:#22c55e"></i></span>
+            <div class="pillar-title">Funcional</div>
+            <div class="pillar-desc">
+                Paciente envia exame via WhatsApp. Médico recebe notificação, visualiza e responde pelo Dashboard. Paciente recebe resultado. Status atualizado automaticamente.
+            </div>
+            <div class="pillar-tag green">Validado em produção</div>
+        </div>
+        <div class="pillar">
+            <span class="pillar-icon"><i class="fas fa-lock" style="color:#fbbf24"></i></span>
+            <div class="pillar-title">Seguro</div>
+            <div class="pillar-desc">
+                Criptografia AES-256-GCM antes de qualquer armazenamento. Autenticação OAuth obrigatória. Nenhum serviço externo acessa o conteúdo dos exames.
+            </div>
+            <div class="pillar-tag amber">Padrão militar</div>
+        </div>
+        <div class="pillar">
+            <span class="pillar-icon"><i class="fas fa-balance-scale" style="color:#60a5fa"></i></span>
+            <div class="pillar-title">LGPD</div>
+            <div class="pillar-desc">
+                12 tipos de eventos registrados em log imutável de auditoria. Dados sensíveis de saúde tratados conforme os artigos 46, 47 e 48 da Lei 13.709/2018.
+            </div>
+            <div class="pillar-tag blue">Lei 13.709/2018</div>
+        </div>
+    </div>
+
+    <div class="url-bar">
+        <div class="url-label">Acesso ao Sistema</div>
+        <div class="url-divider"></div>
+        <div class="url-text">https://examportal-ze9lozzd.manus.space</div>
+        <div class="url-version">Versão 1.2.0 · Checkpoint 70a6f645</div>
+    </div>
+
+    <div class="footer-row">
+        <div class="footer-item"><strong>Portal Seguro de Exames</strong> · Dr. Leonardo Zacher</div>
+        <div class="footer-item">GitHub: <strong>lzacher/exam-secure-portal</strong></div>
+        <div class="footer-item">Próxima versão: <strong>v1.3.0</strong> · 8 semanas</div>
+    </div>
+</div>
+</body>
+</html>

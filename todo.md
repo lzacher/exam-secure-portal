@@ -57,3 +57,4 @@
 - [x] Atualizar MANUAL_USUARIO.md para v1.2.0 com fluxo validado e procedimento de publicação (Seção 7)
 - [x] Atualizar CONTEXTO_MANUS.md para v1.2.0 com estado atual, bugs corrigidos e próximos passos — corrigido: migrações do banco aplicadas manualmente (colunas clinicalStatus, replyText, repliedAt, replySent, messageBody e emailAttachmentEnabled adicionadas)
 - [x] Criar ROADMAP_v1.3.0.md — cronograma de implementação das 11 funcionalidades propostas em 4 sprints quinzenais
+- [x] Criar GUIA_WHATSAPP_BUSINESS_TWILIO.md — passo a passo completo para registrar +5551999646586 como WhatsApp Business Sender no Twilio (6 partes, checklist de conclusão)

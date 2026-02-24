@@ -1,0 +1,180 @@
+{
+  "project_info": {
+    "title": "Portal Seguro de Exames",
+    "created": 1771893635.3798711,
+    "last_updated": 1771893905.4830587,
+    "total_slides": 14
+  },
+  "slides": [
+    {
+      "id": "capa",
+      "state": "edited",
+      "pageNum": 1
+    },
+    {
+      "id": "problema",
+      "state": "edited",
+      "pageNum": 2
+    },
+    {
+      "id": "visao_geral",
+      "state": "edited",
+      "pageNum": 3
+    },
+    {
+      "id": "whatsapp",
+      "state": "edited",
+      "pageNum": 4
+    },
+    {
+      "id": "twilio",
+      "state": "edited",
+      "pageNum": 5
+    },
+    {
+      "id": "servidor",
+      "state": "edited",
+      "pageNum": 6
+    },
+    {
+      "id": "criptografia",
+      "state": "edited",
+      "pageNum": 7
+    },
+    {
+      "id": "resend",
+      "state": "edited",
+      "pageNum": 8
+    },
+    {
+      "id": "dashboard",
+      "state": "edited",
+      "pageNum": 9
+    },
+    {
+      "id": "fluxo_completo",
+      "state": "edited",
+      "pageNum": 10
+    },
+    {
+      "id": "lgpd",
+      "state": "edited",
+      "pageNum": 11
+    },
+    {
+      "id": "resumo_servicos",
+      "state": "edited",
+      "pageNum": 12
+    },
+    {
+      "id": "proximos_passos",
+      "state": "edited",
+      "pageNum": 13
+    },
+    {
+      "id": "encerramento",
+      "state": "edited",
+      "pageNum": 14
+    }
+  ],
+  "outline": [
+    {
+      "id": "capa",
+      "title": "Portal Seguro de Exames",
+      "summary": "Slide de capa com título, subtítulo e identidade visual do sistema. Dr. Leonardo Zacher, versão 1.2.0, fevereiro 2026.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "problema",
+      "title": "O Problema que o Sistema Resolve",
+      "summary": "Comparativo entre canais convencionais (WhatsApp pessoal, email) e o Portal Seguro, destacando criptografia, rastreabilidade e conformidade LGPD.",
+      "image_plan": "/home/ubuntu/upload/RespostadoDashparaWhats.jpeg - The image shows a WhatsApp conversation flow, which is directly relevant to the slide's content about how patients interact with the system via WhatsApp.",
+      "slide_template_key": ""
+    },
+    {
+      "id": "visao_geral",
+      "title": "Os 5 Serviços que Formam o Sistema",
+      "summary": "Diagrama visual mostrando os cinco serviços integrados: WhatsApp, Twilio, Portal Manus, Resend e Dashboard, com suas conexões.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "whatsapp",
+      "title": "Serviço 1: WhatsApp — O Canal do Paciente",
+      "summary": "Explica o papel do WhatsApp como canal de entrada do paciente, o que ele faz e o que não faz no sistema. Mockup de conversa.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "twilio",
+      "title": "Serviço 2: Twilio — A Ponte entre WhatsApp e o Servidor",
+      "summary": "Explica o papel do Twilio como intermediário oficial entre WhatsApp e o servidor, incluindo o fluxo do webhook e validação HMAC.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "servidor",
+      "title": "Serviço 3: Portal Manus — O Cérebro do Sistema",
+      "summary": "Explica o que acontece no servidor: validação, criptografia AES-256-GCM, armazenamento S3, banco de dados, notificação e log de auditoria.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "criptografia",
+      "title": "Criptografia AES-256-GCM — Por que é Segura",
+      "summary": "Explica a criptografia AES-256-GCM com analogia do cofre, fluxo visual e comparação com padrões usados por bancos e governos.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "resend",
+      "title": "Serviço 4: Resend — A Notificação por Email",
+      "summary": "Explica o papel do Resend no envio de emails transacionais ao médico, configuração atual e próximos passos para domínio verificado.",
+      "image_plan": "/home/ubuntu/upload/Maildenotificação.jpeg - The image shows an email notification, which is directly relevant to the slide's content about the Resend service and email alerts.",
+      "slide_template_key": ""
+    },
+    {
+      "id": "dashboard",
+      "title": "Serviço 5: Dashboard — A Interface do Médico",
+      "summary": "Apresenta as quatro seções do Dashboard (Dashboard, Exames, Logs, Configurações) e o fluxo de uso pelo médico.",
+      "image_plan": "/home/ubuntu/upload/pasted_file_923Tzu_image.png - The image displays a dashboard interface, which is directly relevant to the slide's content about the Dashboard service and its functionalities.",
+      "slide_template_key": ""
+    },
+    {
+      "id": "fluxo_completo",
+      "title": "Fluxo Completo: Do Envio ao Resultado",
+      "summary": "Fluxograma completo mostrando as 7 etapas desde o envio do arquivo pelo paciente até a resposta do médico, com todos os serviços envolvidos.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "lgpd",
+      "title": "Conformidade LGPD — O que o Sistema Garante",
+      "summary": "Tabela com todos os eventos registrados em log de auditoria e as medidas de segurança implementadas para conformidade com a Lei 13.709/2018.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "resumo_servicos",
+      "title": "Resumo: Responsabilidade de Cada Serviço",
+      "summary": "Tabela comparativa com empresa, responsabilidade e dados acessados por cada um dos 6 serviços (WhatsApp, Twilio, Portal, Resend, Dashboard, S3).",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "proximos_passos",
+      "title": "Próximos Passos: Versão 1.3.0",
+      "summary": "Roadmap visual das 4 sprints da v1.3.0: WhatsApp Business, domínio de email, nome do paciente, templates e gráficos.",
+      "image_plan": "",
+      "slide_template_key": ""
+    },
+    {
+      "id": "encerramento",
+      "title": "Sistema Funcional, Seguro e em Conformidade com a LGPD",
+      "summary": "Slide de encerramento com resumo do que está funcionando hoje e URL de acesso ao sistema.",
+      "image_plan": "",
+      "slide_template_key": ""
+    }
+  ]
+}

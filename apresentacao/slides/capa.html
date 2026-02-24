@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+        }
+        /* Grid blueprint background */
+        .grid-bg {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.08) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        /* Decorative corner lines */
+        .corner-tl, .corner-br {
+            position: absolute;
+            width: 80px; height: 80px;
+            border-color: #fbbf24;
+            border-style: solid;
+            opacity: 0.6;
+        }
+        .corner-tl { top: 30px; left: 30px; border-width: 3px 0 0 3px; }
+        .corner-br { bottom: 30px; right: 30px; border-width: 0 3px 3px 0; }
+        /* Dashed horizontal lines */
+        .dashed-line {
+            position: absolute;
+            height: 1px;
+            background: repeating-linear-gradient(90deg, #60a5fa 0, #60a5fa 12px, transparent 12px, transparent 24px);
+            opacity: 0.3;
+        }
+        .dashed-line.top { top: 120px; left: 0; right: 0; }
+        .dashed-line.bottom { bottom: 120px; left: 0; right: 0; }
+        /* Shield icon */
+        .shield-wrap {
+            position: relative;
+            z-index: 2;
+            margin-bottom: 20px;
+        }
+        .shield-icon {
+            width: 80px; height: 80px;
+            background: rgba(251,191,36,0.15);
+            border: 2px solid #fbbf24;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            color: #fbbf24;
+        }
+        /* Title */
+        .main-title {
+            position: relative;
+            z-index: 2;
+            font-size: 58px;
+            font-weight: 900;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            text-align: center;
+            line-height: 1.1;
+            margin-bottom: 12px;
+        }
+        .title-accent { color: #60a5fa; }
+        /* Subtitle */
+        .subtitle {
+            position: relative;
+            z-index: 2;
+            font-size: 22px;
+            font-weight: 300;
+            color: rgba(255,255,255,0.75);
+            text-align: center;
+            letter-spacing: 1px;
+            margin-bottom: 32px;
+        }
+        /* Divider */
+        .divider {
+            position: relative;
+            z-index: 2;
+            width: 200px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #fbbf24, transparent);
+            margin-bottom: 28px;
+        }
+        /* Meta info */
+        .meta-row {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+        .meta-badge {
+            background: rgba(96,165,250,0.15);
+            border: 1px solid rgba(96,165,250,0.4);
+            color: #60a5fa;
+            font-size: 13px;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            padding: 6px 18px;
+            border-radius: 2px;
+        }
+        .meta-badge.amber {
+            background: rgba(251,191,36,0.12);
+            border-color: rgba(251,191,36,0.4);
+            color: #fbbf24;
+        }
+        /* URL bar at bottom */
+        .url-bar {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+            font-size: 12px;
+            color: rgba(255,255,255,0.35);
+            letter-spacing: 1px;
+            font-family: 'Roboto', monospace;
+        }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+    <div class="dashed-line top"></div>
+    <div class="dashed-line bottom"></div>
+    <div class="corner-tl"></div>
+    <div class="corner-br"></div>
+
+    <div class="shield-wrap">
+        <div class="shield-icon">
+            <i class="fas fa-shield-alt"></i>
+        </div>
+    </div>
+
+    <div class="main-title">
+        Portal <span class="title-accent">Seguro</span><br>de Exames
+    </div>
+
+    <div class="subtitle">Como o sistema funciona — do WhatsApp ao Dashboard médico</div>
+
+    <div class="divider"></div>
+
+    <div class="meta-row">
+        <div class="meta-badge">Dr. Leonardo Zacher</div>
+        <div class="meta-badge amber">Versão 1.2.0</div>
+        <div class="meta-badge">Fevereiro 2026</div>
+    </div>
+
+    <div class="url-bar">examportal-ze9lozzd.manus.space</div>
+</div>
+</body>
+</html>

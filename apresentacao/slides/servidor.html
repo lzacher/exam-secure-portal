@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(251,191,36,0.1);
+            border-bottom: 2px solid #fbbf24;
+            padding: 16px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #fbbf24;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(251,191,36,0.15);
+            border: 1px solid #fbbf24;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 20px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .top-bar .tagline {
+            margin-left: auto;
+            font-size: 11px; color: rgba(251,191,36,0.7);
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .content-area {
+            position: relative; z-index: 2;
+            display: flex;
+            gap: 40px;
+            padding: 24px 50px 0;
+        }
+        /* Left: flow steps */
+        .flow-col { flex: 1; }
+        .flow-label {
+            font-size: 10px; font-weight: 700; color: #fbbf24;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 14px;
+        }
+        .step-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 0;
+        }
+        .step-left {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 36px;
+        }
+        .step-num {
+            width: 36px; height: 36px;
+            background: rgba(251,191,36,0.15);
+            border: 1.5px solid #fbbf24;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 700; color: #fbbf24;
+            flex-shrink: 0;
+        }
+        .step-connector {
+            width: 1.5px;
+            height: 18px;
+            background: repeating-linear-gradient(180deg, #fbbf24 0, #fbbf24 4px, transparent 4px, transparent 8px);
+            opacity: 0.4;
+        }
+        .step-body {
+            padding-top: 6px;
+            padding-bottom: 18px;
+        }
+        .step-title {
+            font-size: 13px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 2px;
+        }
+        .step-title i {
+            font-size: 12px; margin-right: 6px;
+        }
+        .step-desc {
+            font-size: 11px; color: rgba(255,255,255,0.55);
+            line-height: 1.4;
+        }
+        .step-badge {
+            display: inline-block;
+            font-size: 10px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 1px;
+            padding: 2px 8px;
+            margin-top: 4px;
+        }
+        .step-badge.green {
+            background: rgba(34,197,94,0.12);
+            border: 1px solid rgba(34,197,94,0.35);
+            color: #86efac;
+        }
+        .step-badge.blue {
+            background: rgba(96,165,250,0.12);
+            border: 1px solid rgba(96,165,250,0.35);
+            color: #93c5fd;
+        }
+        .step-badge.amber {
+            background: rgba(251,191,36,0.12);
+            border: 1px solid rgba(251,191,36,0.35);
+            color: #fde68a;
+        }
+        /* Right: tech stack */
+        .tech-col { width: 340px; }
+        .tech-label {
+            font-size: 10px; font-weight: 700; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 14px;
+        }
+        .tech-table { width: 100%; border-collapse: collapse; }
+        .tech-table tr { border-bottom: 1px solid rgba(96,165,250,0.12); }
+        .tech-table tr:last-child { border-bottom: none; }
+        .tech-table td { padding: 9px 10px; font-size: 12px; vertical-align: middle; }
+        .tech-layer {
+            color: rgba(255,255,255,0.45);
+            font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+            width: 110px;
+        }
+        .tech-name {
+            color: #ffffff; font-weight: 500;
+        }
+        .tech-name span {
+            display: block;
+            font-size: 10px; color: rgba(255,255,255,0.4);
+            font-weight: 400; margin-top: 1px;
+        }
+        .tech-icon { width: 28px; text-align: center; }
+        /* Timer badge */
+        .timer-bar {
+            margin-top: 18px;
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.3);
+            padding: 10px 16px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .timer-bar i { color: #22c55e; font-size: 16px; }
+        .timer-text {
+            font-size: 12px; color: #86efac;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .timer-text strong { color: #22c55e; font-size: 14px; }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">05</div>
+        <h1>Serviço 3: Portal Manus — O Cérebro do Sistema</h1>
+        <div class="tagline">Núcleo · Criptografia · Banco de Dados</div>
+    </div>
+
+    <div class="content-area">
+        <!-- Left: 7-step flow -->
+        <div class="flow-col">
+            <div class="flow-label">O que acontece no servidor em menos de 3 segundos</div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">1</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-check-double" style="color:#60a5fa"></i>Recebe e Valida</div>
+                    <div class="step-desc">Recebe o arquivo via webhook do Twilio. Valida tipo MIME (PDF/JPG/PNG) e tamanho máximo configurado.</div>
+                    <div class="step-badge blue">POST /api/webhook/twilio</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">2</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-lock" style="color:#fbbf24"></i>Criptografa AES-256-GCM</div>
+                    <div class="step-desc">Gera IV aleatório único por arquivo. Criptografa com chave secreta. Gera tag de autenticação para garantir integridade.</div>
+                    <div class="step-badge amber">Padrão Militar</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">3</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-cloud-upload-alt" style="color:#60a5fa"></i>Armazena no S3</div>
+                    <div class="step-desc">Envia o arquivo criptografado para o AWS S3 com chave aleatória. Nenhum serviço externo consegue ler o conteúdo.</div>
+                    <div class="step-badge blue">AWS S3 — ilegível sem a chave</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">4</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-database" style="color:#a78bfa"></i>Registra no Banco</div>
+                    <div class="step-desc">Salva metadados no TiDB: número do paciente, tipo, tamanho, chave S3, IV de criptografia e status.</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">5</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-envelope" style="color:#a78bfa"></i>Notifica o Médico</div>
+                    <div class="step-desc">Aciona o Resend para enviar email ao médico e dispara notificação push (se ativado nas configurações).</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">6</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-reply" style="color:#25d366"></i>Confirma ao Paciente</div>
+                    <div class="step-desc">Pede ao Twilio para enviar mensagem de confirmação automática ao paciente via WhatsApp.</div>
+                    <div class="step-badge green">Resposta automática</div>
+                </div>
+            </div>
+
+            <div class="step-row">
+                <div class="step-left">
+                    <div class="step-num">7</div>
+                </div>
+                <div class="step-body">
+                    <div class="step-title"><i class="fas fa-clipboard-list" style="color:#fbbf24"></i>Registra Log de Auditoria</div>
+                    <div class="step-desc">Grava todos os eventos no log imutável de auditoria para conformidade com a LGPD.</div>
+                    <div class="step-badge amber">LGPD — Lei 13.709/2018</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: tech stack + timer -->
+        <div class="tech-col">
+            <div class="tech-label">Tecnologias do Servidor</div>
+            <table class="tech-table">
+                <tr>
+                    <td class="tech-icon"><i class="fab fa-node-js" style="color:#68a063;font-size:18px"></i></td>
+                    <td class="tech-layer">Servidor Web</td>
+                    <td class="tech-name">Node.js + Express<span>Servidor HTTP e roteamento</span></td>
+                </tr>
+                <tr>
+                    <td class="tech-icon"><i class="fas fa-project-diagram" style="color:#60a5fa;font-size:16px"></i></td>
+                    <td class="tech-layer">API</td>
+                    <td class="tech-name">tRPC<span>API tipada servidor ↔ dashboard</span></td>
+                </tr>
+                <tr>
+                    <td class="tech-icon"><i class="fas fa-database" style="color:#a78bfa;font-size:16px"></i></td>
+                    <td class="tech-layer">Banco de Dados</td>
+                    <td class="tech-name">Drizzle ORM + TiDB<span>MySQL compatível na nuvem</span></td>
+                </tr>
+                <tr>
+                    <td class="tech-icon"><i class="fas fa-lock" style="color:#fbbf24;font-size:16px"></i></td>
+                    <td class="tech-layer">Criptografia</td>
+                    <td class="tech-name">AES-256-GCM<span>Node.js crypto nativo</span></td>
+                </tr>
+                <tr>
+                    <td class="tech-icon"><i class="fas fa-cloud" style="color:#f97316;font-size:16px"></i></td>
+                    <td class="tech-layer">Armazenamento</td>
+                    <td class="tech-name">AWS S3<span>Arquivos criptografados</span></td>
+                </tr>
+                <tr>
+                    <td class="tech-icon"><i class="fas fa-key" style="color:#22c55e;font-size:16px"></i></td>
+                    <td class="tech-layer">Autenticação</td>
+                    <td class="tech-name">Manus OAuth + JWT<span>Cookie de sessão seguro</span></td>
+                </tr>
+            </table>
+
+            <div class="timer-bar">
+                <i class="fas fa-stopwatch"></i>
+                <div class="timer-text">Etapas 1 a 7 concluídas em <strong>&lt; 3 segundos</strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

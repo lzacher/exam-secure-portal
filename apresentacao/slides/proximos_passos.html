@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(96,165,250,0.1);
+            border-bottom: 2px solid #60a5fa;
+            padding: 16px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(96,165,250,0.15);
+            border: 1px solid #60a5fa;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 22px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .top-bar .version-badge {
+            margin-left: auto;
+            background: rgba(251,191,36,0.12);
+            border: 1px solid rgba(251,191,36,0.4);
+            color: #fbbf24;
+            font-size: 11px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 1.5px;
+            padding: 4px 14px;
+        }
+
+        /* Timeline bar */
+        .timeline-bar {
+            position: relative; z-index: 2;
+            display: flex;
+            align-items: center;
+            padding: 14px 50px;
+            gap: 0;
+        }
+        .timeline-label {
+            font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.4);
+            text-transform: uppercase; letter-spacing: 1.5px;
+            margin-right: 16px;
+            white-space: nowrap;
+        }
+        .timeline-track {
+            flex: 1;
+            height: 6px;
+            background: rgba(96,165,250,0.15);
+            border: 1px solid rgba(96,165,250,0.2);
+            display: flex;
+        }
+        .timeline-segment {
+            flex: 1;
+            height: 100%;
+            border-right: 1px solid rgba(255,255,255,0.1);
+        }
+        .timeline-segment:last-child { border-right: none; }
+        .timeline-segment.s1 { background: rgba(34,197,94,0.5); }
+        .timeline-segment.s2 { background: rgba(96,165,250,0.5); }
+        .timeline-segment.s3 { background: rgba(251,191,36,0.5); }
+        .timeline-segment.s4 { background: rgba(167,139,250,0.5); }
+        .timeline-weeks {
+            display: flex;
+            justify-content: space-between;
+            margin-left: 16px;
+            width: 200px;
+        }
+        .week-label {
+            font-size: 9px; color: rgba(255,255,255,0.3);
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        /* Sprint grid */
+        .sprint-grid {
+            position: relative; z-index: 2;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            padding: 0 50px 20px;
+        }
+        .sprint-card {
+            background: rgba(255,255,255,0.04);
+            border-top: 3px solid;
+            padding: 16px 18px;
+        }
+        .sprint-card.s1 { border-color: #22c55e; }
+        .sprint-card.s2 { border-color: #60a5fa; }
+        .sprint-card.s3 { border-color: #fbbf24; }
+        .sprint-card.s4 { border-color: #a78bfa; }
+
+        .sprint-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .sprint-num {
+            font-size: 28px; font-weight: 900;
+            line-height: 1;
+        }
+        .s1 .sprint-num { color: #22c55e; }
+        .s2 .sprint-num { color: #60a5fa; }
+        .s3 .sprint-num { color: #fbbf24; }
+        .s4 .sprint-num { color: #a78bfa; }
+
+        .sprint-meta { flex: 1; }
+        .sprint-title {
+            font-size: 13px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 1px;
+            margin-bottom: 2px;
+        }
+        .sprint-period {
+            font-size: 10px; color: rgba(255,255,255,0.4);
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .sprint-focus {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 10px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 1px;
+            padding: 3px 10px;
+            border: 1px solid;
+        }
+        .s1 .sprint-focus { color: #22c55e; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.08); }
+        .s2 .sprint-focus { color: #60a5fa; border-color: rgba(96,165,250,0.4); background: rgba(96,165,250,0.08); }
+        .s3 .sprint-focus { color: #fbbf24; border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.08); }
+        .s4 .sprint-focus { color: #a78bfa; border-color: rgba(167,139,250,0.4); background: rgba(167,139,250,0.08); }
+
+        .sprint-items { list-style: none; margin-top: 10px; }
+        .sprint-items li {
+            display: flex; align-items: flex-start; gap: 8px;
+            font-size: 12px; color: rgba(255,255,255,0.75);
+            line-height: 1.5;
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .sprint-items li:last-child { border-bottom: none; }
+        .sprint-items li i {
+            font-size: 11px; margin-top: 2px; flex-shrink: 0;
+        }
+        .s1 .sprint-items li i { color: #22c55e; }
+        .s2 .sprint-items li i { color: #60a5fa; }
+        .s3 .sprint-items li i { color: #fbbf24; }
+        .s4 .sprint-items li i { color: #a78bfa; }
+
+        /* Bottom bar */
+        .bottom-bar {
+            position: relative; z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 0 50px 16px;
+        }
+        .impact-badge {
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.3);
+            padding: 7px 16px;
+            font-size: 11px; color: #86efac;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .impact-badge i { color: #22c55e; font-size: 13px; }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">12</div>
+        <h1>Próximos Passos — Versão 1.3.0</h1>
+        <div class="version-badge">Roadmap · 8 Semanas</div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="timeline-bar">
+        <div class="timeline-label">Cronograma</div>
+        <div class="timeline-track">
+            <div class="timeline-segment s1"></div>
+            <div class="timeline-segment s1"></div>
+            <div class="timeline-segment s2"></div>
+            <div class="timeline-segment s2"></div>
+            <div class="timeline-segment s3"></div>
+            <div class="timeline-segment s3"></div>
+            <div class="timeline-segment s4"></div>
+            <div class="timeline-segment s4"></div>
+        </div>
+        <div class="timeline-weeks">
+            <span class="week-label">Sem 1</span>
+            <span class="week-label">Sem 3</span>
+            <span class="week-label">Sem 5</span>
+            <span class="week-label">Sem 7</span>
+            <span class="week-label">Sem 8</span>
+        </div>
+    </div>
+
+    <!-- Sprint grid -->
+    <div class="sprint-grid">
+
+        <!-- Sprint 1 -->
+        <div class="sprint-card s1">
+            <div class="sprint-header">
+                <div class="sprint-num">01</div>
+                <div class="sprint-meta">
+                    <div class="sprint-title">Infraestrutura de Produção</div>
+                    <div class="sprint-period">Semanas 1–2 · Configuração externa</div>
+                </div>
+                <div class="sprint-focus"><i class="fas fa-server"></i> Produção</div>
+            </div>
+            <ul class="sprint-items">
+                <li><i class="fab fa-whatsapp"></i> Migrar para WhatsApp Business (+55 51 99964-6586) — sem código de ativação</li>
+                <li><i class="fas fa-envelope"></i> Verificar domínio de email no Resend — remetente profissional do consultório</li>
+            </ul>
+        </div>
+
+        <!-- Sprint 2 -->
+        <div class="sprint-card s2">
+            <div class="sprint-header">
+                <div class="sprint-num">02</div>
+                <div class="sprint-meta">
+                    <div class="sprint-title">Experiência do Paciente</div>
+                    <div class="sprint-period">Semanas 3–4 · Backend + Banco</div>
+                </div>
+                <div class="sprint-focus"><i class="fas fa-user"></i> Paciente</div>
+            </div>
+            <ul class="sprint-items">
+                <li><i class="fas fa-id-card"></i> Identificação pelo nome — sistema pergunta o nome na 1ª mensagem</li>
+                <li><i class="fas fa-eye"></i> Confirmação de leitura — paciente recebe aviso quando médico abre o exame</li>
+            </ul>
+        </div>
+
+        <!-- Sprint 3 -->
+        <div class="sprint-card s3">
+            <div class="sprint-header">
+                <div class="sprint-num">03</div>
+                <div class="sprint-meta">
+                    <div class="sprint-title">Experiência do Médico</div>
+                    <div class="sprint-period">Semanas 5–6 · Backend + Frontend</div>
+                </div>
+                <div class="sprint-focus"><i class="fas fa-stethoscope"></i> Médico</div>
+            </div>
+            <ul class="sprint-items">
+                <li><i class="fas fa-comment-dots"></i> Respostas rápidas — templates pré-definidos com 1 clique</li>
+                <li><i class="fas fa-filter"></i> Filtros na lista de exames — por status, data, tipo e paciente</li>
+                <li><i class="fas fa-paperclip"></i> Múltiplos arquivos por conversa — agrupamento automático</li>
+            </ul>
+        </div>
+
+        <!-- Sprint 4 -->
+        <div class="sprint-card s4">
+            <div class="sprint-header">
+                <div class="sprint-num">04</div>
+                <div class="sprint-meta">
+                    <div class="sprint-title">Conformidade e Analítico</div>
+                    <div class="sprint-period">Semanas 7–8 · Frontend + Relatórios</div>
+                </div>
+                <div class="sprint-focus"><i class="fas fa-chart-bar"></i> Analítico</div>
+            </div>
+            <ul class="sprint-items">
+                <li><i class="fas fa-file-export"></i> Exportação de relatório em CSV/PDF para auditoria LGPD</li>
+                <li><i class="fas fa-chart-line"></i> Gráficos no Dashboard — volume diário e tempo médio de resposta</li>
+            </ul>
+        </div>
+
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="bottom-bar">
+        <div class="impact-badge"><i class="fas fa-check-circle"></i> Pacientes sem código de ativação</div>
+        <div class="impact-badge"><i class="fas fa-check-circle"></i> Emails com identidade profissional</div>
+        <div class="impact-badge"><i class="fas fa-check-circle"></i> Nome do paciente no Dashboard</div>
+        <div class="impact-badge"><i class="fas fa-check-circle"></i> Relatórios para LGPD</div>
+    </div>
+</div>
+</body>
+</html>

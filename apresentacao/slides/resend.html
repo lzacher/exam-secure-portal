@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(167,139,250,0.1);
+            border-bottom: 2px solid #a78bfa;
+            padding: 18px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #a78bfa;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(167,139,250,0.15);
+            border: 1px solid #a78bfa;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 22px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .svc-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(167,139,250,0.15);
+            border: 1px solid rgba(167,139,250,0.5);
+            padding: 5px 14px;
+            font-size: 11px; font-weight: 700; color: #a78bfa;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .content-area {
+            position: relative; z-index: 2;
+            display: flex;
+            gap: 40px;
+            padding: 28px 50px 0;
+        }
+        .left-col { flex: 1; }
+        .right-col { width: 290px; }
+
+        /* Intro */
+        .intro-text {
+            font-size: 13px; color: rgba(255,255,255,0.65);
+            line-height: 1.6; margin-bottom: 22px;
+            border-left: 3px solid #a78bfa;
+            padding-left: 14px;
+        }
+
+        /* Flow steps */
+        .flow-title {
+            font-size: 10px; font-weight: 700; color: #a78bfa;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 12px;
+        }
+        .flow-steps { display: flex; flex-direction: column; gap: 0; margin-bottom: 22px; }
+        .flow-step {
+            display: flex; align-items: flex-start; gap: 12px;
+        }
+        .step-left {
+            display: flex; flex-direction: column; align-items: center;
+            width: 28px; flex-shrink: 0;
+        }
+        .step-num {
+            width: 28px; height: 28px;
+            background: rgba(167,139,250,0.2);
+            border: 1.5px solid #a78bfa;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 700; color: #a78bfa;
+        }
+        .step-line {
+            width: 1.5px; height: 20px;
+            background: repeating-linear-gradient(180deg, #a78bfa 0, #a78bfa 4px, transparent 4px, transparent 8px);
+        }
+        .step-content { padding-top: 4px; }
+        .step-label {
+            font-size: 13px; font-weight: 600; color: #ffffff;
+            margin-bottom: 2px;
+        }
+        .step-desc {
+            font-size: 11px; color: rgba(255,255,255,0.5);
+            line-height: 1.4;
+        }
+        .step-code {
+            font-size: 10px; color: #fbbf24;
+            font-family: 'Roboto Mono', monospace;
+            background: rgba(251,191,36,0.08);
+            border: 1px solid rgba(251,191,36,0.2);
+            padding: 2px 8px;
+            margin-top: 3px;
+            display: inline-block;
+        }
+
+        /* Config table */
+        .config-title {
+            font-size: 10px; font-weight: 700; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+        .config-table { width: 100%; border-collapse: collapse; }
+        .config-table tr { border-bottom: 1px solid rgba(96,165,250,0.1); }
+        .config-table tr:last-child { border-bottom: none; }
+        .config-table td { padding: 7px 10px; font-size: 12px; }
+        .config-table td:first-child {
+            color: rgba(255,255,255,0.45);
+            text-transform: uppercase; letter-spacing: 0.8px;
+            font-size: 10px; font-weight: 600;
+            width: 130px;
+        }
+        .config-table td:last-child { color: rgba(255,255,255,0.85); }
+        .status-warn {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: rgba(251,191,36,0.1);
+            border: 1px solid rgba(251,191,36,0.35);
+            color: #fbbf24; font-size: 10px; font-weight: 600;
+            padding: 2px 8px; text-transform: uppercase; letter-spacing: 0.8px;
+        }
+        .next-step-bar {
+            margin-top: 14px;
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.3);
+            padding: 9px 14px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .next-step-bar i { color: #22c55e; font-size: 14px; }
+        .next-step-bar span {
+            font-size: 12px; color: #86efac;
+            text-transform: uppercase; letter-spacing: 0.8px;
+        }
+
+        /* Right — email image */
+        .img-frame {
+            border: 1px solid rgba(167,139,250,0.35);
+            background: rgba(0,0,0,0.2);
+            height: 570px;
+            overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .img-frame img {
+            width: 290px;
+            height: 570px;
+            object-fit: contain;
+        }
+        .img-caption {
+            font-size: 10px; color: rgba(255,255,255,0.35);
+            text-align: center; margin-top: 6px;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">07</div>
+        <h1>Serviço 4: Resend — A Notificação por Email</h1>
+        <div class="svc-badge"><i class="fas fa-envelope"></i> Resend Inc.</div>
+    </div>
+
+    <div class="content-area">
+        <div class="left-col">
+            <div class="intro-text">
+                O Resend é um serviço especializado em emails transacionais — disparados automaticamente por eventos do sistema. Cada vez que um exame é recebido, o servidor aciona o Resend para notificar o médico imediatamente.
+            </div>
+
+            <div class="flow-title">Fluxo de Notificação</div>
+            <div class="flow-steps">
+                <div class="flow-step">
+                    <div class="step-left">
+                        <div class="step-num">1</div>
+                        <div class="step-line"></div>
+                    </div>
+                    <div class="step-content">
+                        <div class="step-label">Exame processado com sucesso</div>
+                        <div class="step-desc">Arquivo criptografado e salvo no S3</div>
+                    </div>
+                </div>
+                <div class="flow-step">
+                    <div class="step-left">
+                        <div class="step-num">2</div>
+                        <div class="step-line"></div>
+                    </div>
+                    <div class="step-content">
+                        <div class="step-label">Servidor chama a API do Resend</div>
+                        <div class="step-code">POST api.resend.com/emails</div>
+                    </div>
+                </div>
+                <div class="flow-step">
+                    <div class="step-left">
+                        <div class="step-num">3</div>
+                        <div class="step-line"></div>
+                    </div>
+                    <div class="step-content">
+                        <div class="step-label">Email enviado ao médico</div>
+                        <div class="step-desc">Assunto: "Novo exame recebido" · número do paciente + horário</div>
+                    </div>
+                </div>
+                <div class="flow-step">
+                    <div class="step-left">
+                        <div class="step-num">4</div>
+                    </div>
+                    <div class="step-content">
+                        <div class="step-label">Médico recebe notificação push</div>
+                        <div class="step-desc">No celular ou computador em segundos</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="config-title">Configuração Atual</div>
+            <table class="config-table">
+                <tr>
+                    <td>Remetente</td>
+                    <td><span class="status-warn"><i class="fas fa-exclamation-triangle"></i> onboarding@resend.dev</span> (teste)</td>
+                </tr>
+                <tr>
+                    <td>Nome exibido</td>
+                    <td>"Manus Team" (domínio de teste)</td>
+                </tr>
+                <tr>
+                    <td>Destinatário</td>
+                    <td>Configurado em Dashboard → Configurações</td>
+                </tr>
+                <tr>
+                    <td>Limite gratuito</td>
+                    <td>100 emails/dia</td>
+                </tr>
+            </table>
+
+            <div class="next-step-bar">
+                <i class="fas fa-arrow-circle-right"></i>
+                <span>Próximo passo: verificar domínio próprio em resend.com/domains para remetente profissional</span>
+            </div>
+        </div>
+
+        <div class="right-col">
+            <div class="img-frame">
+                <img src="/home/ubuntu/upload/Maildenotificação.jpeg" alt="Email de notificação real" />
+            </div>
+            <div class="img-caption">Email real recebido em 23/02/2026</div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

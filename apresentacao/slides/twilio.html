@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .slide-container {
+            width: 1280px;
+            min-height: 720px;
+            background: #1e3a8a;
+            font-family: 'Roboto', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .grid-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background-image:
+                linear-gradient(rgba(96,165,250,0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(96,165,250,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .top-bar {
+            position: relative; z-index: 2;
+            background: rgba(242,47,70,0.12);
+            border-bottom: 2px solid #f22f46;
+            padding: 18px 50px;
+            display: flex; align-items: center; gap: 14px;
+        }
+        .slide-num {
+            font-size: 11px; font-weight: 700; color: #f22f46;
+            text-transform: uppercase; letter-spacing: 2px;
+            background: rgba(242,47,70,0.15);
+            border: 1px solid #f22f46;
+            padding: 3px 10px;
+        }
+        .top-bar h1 {
+            font-size: 22px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .service-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(242,47,70,0.15);
+            border: 1px solid rgba(242,47,70,0.4);
+            padding: 5px 14px;
+            font-size: 12px; font-weight: 700; color: #f22f46;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .content-area {
+            position: relative; z-index: 2;
+            display: flex;
+            gap: 40px;
+            padding: 28px 50px 0;
+        }
+        /* LEFT COLUMN */
+        .left-col { flex: 1; }
+        .section-label {
+            font-size: 10px; font-weight: 700; color: #f22f46;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+        .desc-text {
+            font-size: 13px; color: rgba(255,255,255,0.72);
+            line-height: 1.65;
+            margin-bottom: 20px;
+            border-left: 3px solid rgba(242,47,70,0.5);
+            padding-left: 14px;
+        }
+        /* What Twilio does / doesn't do */
+        .two-col-list {
+            display: flex; gap: 16px; margin-bottom: 20px;
+        }
+        .list-block {
+            flex: 1;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(96,165,250,0.2);
+            padding: 14px 16px;
+        }
+        .list-block-title {
+            font-size: 10px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1.5px; margin-bottom: 10px;
+        }
+        .list-block-title.green { color: #22c55e; }
+        .list-block-title.red { color: #ef4444; }
+        .list-item {
+            display: flex; align-items: flex-start; gap: 8px;
+            font-size: 12px; color: rgba(255,255,255,0.7);
+            line-height: 1.5; margin-bottom: 7px;
+        }
+        .list-item i { margin-top: 2px; font-size: 11px; }
+        .list-item i.yes { color: #22c55e; }
+        .list-item i.no { color: #ef4444; }
+        /* Config table */
+        .config-table { width: 100%; border-collapse: collapse; }
+        .config-table tr { border-bottom: 1px solid rgba(96,165,250,0.12); }
+        .config-table tr:last-child { border-bottom: none; }
+        .config-table td {
+            font-size: 12px; padding: 8px 10px;
+        }
+        .config-table td:first-child {
+            color: rgba(255,255,255,0.45);
+            text-transform: uppercase; letter-spacing: 1px;
+            font-size: 10px; font-weight: 700;
+            width: 140px;
+        }
+        .config-table td:last-child { color: rgba(255,255,255,0.85); }
+        .config-table td .amber { color: #fbbf24; font-family: 'Roboto', monospace; font-size: 11px; }
+        /* RIGHT COLUMN — flow diagram */
+        .right-col { width: 380px; }
+        .flow-title {
+            font-size: 10px; font-weight: 700; color: #60a5fa;
+            text-transform: uppercase; letter-spacing: 2px;
+            margin-bottom: 14px;
+        }
+        .flow-step {
+            display: flex; align-items: flex-start; gap: 12px;
+            margin-bottom: 0;
+        }
+        .step-left {
+            display: flex; flex-direction: column; align-items: center;
+            width: 36px;
+        }
+        .step-num {
+            width: 32px; height: 32px;
+            background: rgba(96,165,250,0.15);
+            border: 1.5px solid #60a5fa;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 700; color: #60a5fa;
+            flex-shrink: 0;
+        }
+        .step-num.amber-step {
+            background: rgba(251,191,36,0.12);
+            border-color: #fbbf24;
+            color: #fbbf24;
+        }
+        .step-connector {
+            width: 2px; height: 22px;
+            background: repeating-linear-gradient(180deg, #60a5fa 0, #60a5fa 5px, transparent 5px, transparent 10px);
+            margin-top: 2px;
+        }
+        .step-content {
+            flex: 1;
+            padding-top: 6px;
+            padding-bottom: 18px;
+        }
+        .step-title {
+            font-size: 12px; font-weight: 700; color: #ffffff;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 3px;
+        }
+        .step-desc {
+            font-size: 11px; color: rgba(255,255,255,0.55);
+            line-height: 1.5;
+        }
+        .step-code {
+            font-family: 'Roboto', monospace;
+            font-size: 10px; color: #fbbf24;
+            background: rgba(251,191,36,0.08);
+            border: 1px solid rgba(251,191,36,0.25);
+            padding: 3px 8px;
+            margin-top: 5px;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+<div class="slide-container">
+    <div class="grid-bg"></div>
+
+    <div class="top-bar">
+        <div class="slide-num">04</div>
+        <h1>Twilio — A Ponte entre WhatsApp e o Servidor</h1>
+        <div class="service-badge"><i class="fas fa-exchange-alt"></i> Serviço 2</div>
+    </div>
+
+    <div class="content-area">
+        <!-- LEFT COLUMN -->
+        <div class="left-col">
+            <div class="section-label">O que é o Twilio?</div>
+            <div class="desc-text">
+                O Twilio é uma plataforma de comunicação empresarial que fornece a infraestrutura para receber e enviar mensagens WhatsApp de forma programática. Sem o Twilio, seria impossível conectar o WhatsApp ao servidor — a Meta não permite conexões diretas sem um parceiro oficial homologado.
+            </div>
+
+            <div class="two-col-list">
+                <div class="list-block">
+                    <div class="list-block-title green"><i class="fas fa-check" style="margin-right:6px"></i>O que o Twilio FAZ</div>
+                    <div class="list-item"><i class="fas fa-check-circle yes"></i>Recebe mensagens do paciente via WhatsApp</div>
+                    <div class="list-item"><i class="fas fa-check-circle yes"></i>Valida autenticidade (assinatura HMAC)</div>
+                    <div class="list-item"><i class="fas fa-check-circle yes"></i>Encaminha dados ao servidor via webhook</div>
+                    <div class="list-item"><i class="fas fa-check-circle yes"></i>Envia respostas do médico ao paciente</div>
+                </div>
+                <div class="list-block">
+                    <div class="list-block-title red"><i class="fas fa-times" style="margin-right:6px"></i>O que o Twilio NÃO FAZ</div>
+                    <div class="list-item"><i class="fas fa-times-circle no"></i>Não armazena o arquivo do exame</div>
+                    <div class="list-item"><i class="fas fa-times-circle no"></i>Não acessa o conteúdo criptografado</div>
+                    <div class="list-item"><i class="fas fa-times-circle no"></i>Não conhece o resultado da análise</div>
+                    <div class="list-item"><i class="fas fa-times-circle no"></i>Não tem acesso ao Dashboard médico</div>
+                </div>
+            </div>
+
+            <div class="section-label">Configuração atual</div>
+            <table class="config-table">
+                <tr>
+                    <td>Número</td>
+                    <td><span class="amber">+1 415 523 8886</span> (sandbox de testes)</td>
+                </tr>
+                <tr>
+                    <td>Webhook URL</td>
+                    <td><span class="amber">/api/webhook/twilio</span></td>
+                </tr>
+                <tr>
+                    <td>Próximo passo</td>
+                    <td>Migrar para <span style="color:#22c55e;font-weight:600">+55 51 99964-6586</span> (produção)</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- RIGHT COLUMN — webhook flow -->
+        <div class="right-col">
+            <div class="flow-title"><i class="fas fa-project-diagram" style="margin-right:6px"></i>Fluxo do Webhook Twilio</div>
+
+            <div class="flow-step">
+                <div class="step-left">
+                    <div class="step-num"><i class="fab fa-whatsapp" style="font-size:14px;color:#25d366"></i></div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-content">
+                    <div class="step-title">Paciente envia arquivo</div>
+                    <div class="step-desc">PDF, JPG ou PNG enviado para o número do consultório no WhatsApp</div>
+                </div>
+            </div>
+
+            <div class="flow-step">
+                <div class="step-left">
+                    <div class="step-num">1</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-content">
+                    <div class="step-title">Twilio recebe a mensagem</div>
+                    <div class="step-desc">Twilio intercepta a mensagem na infraestrutura WhatsApp Business</div>
+                </div>
+            </div>
+
+            <div class="flow-step">
+                <div class="step-left">
+                    <div class="step-num amber-step">2</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-content">
+                    <div class="step-title">Valida assinatura HMAC</div>
+                    <div class="step-desc">Verifica que a mensagem é legítima e não foi adulterada</div>
+                    <div class="step-code">X-Twilio-Signature</div>
+                </div>
+            </div>
+
+            <div class="flow-step">
+                <div class="step-left">
+                    <div class="step-num">3</div>
+                    <div class="step-connector"></div>
+                </div>
+                <div class="step-content">
+                    <div class="step-title">POST para o servidor</div>
+                    <div class="step-desc">Envia metadados e URL do arquivo ao servidor do portal</div>
+                    <div class="step-code">POST /api/webhook/twilio</div>
+                </div>
+            </div>
+
+            <div class="flow-step">
+                <div class="step-left">
+                    <div class="step-num amber-step">4</div>
+                </div>
+                <div class="step-content">
+                    <div class="step-title">Envia resposta ao paciente</div>
+                    <div class="step-desc">Quando o médico responde, o servidor pede ao Twilio para entregar a mensagem via WhatsApp</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
