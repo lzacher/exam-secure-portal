@@ -57,7 +57,18 @@ export default function Home() {
             <div className="space-y-3 text-sm text-slate-300">
               <div className="flex items-start gap-3">
                 <span className="h-6 w-6 rounded-full bg-blue-500/20 text-blue-300 flex items-center justify-center text-xs font-bold shrink-0">1</span>
-                <p>Abra o WhatsApp e envie seu exame (PDF, JPG ou PNG) para o número do consultório</p>
+                <div className="text-left">
+                  <p>Abra o WhatsApp e envie seu exame (PDF, JPG ou PNG) para o número do consultório:</p>
+                  <a
+                    href="https://wa.me/555199646586"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 mt-2 bg-green-500/20 hover:bg-green-500/30 border border-green-500/30 text-green-300 font-bold text-sm rounded-lg px-3 py-1.5 transition-colors"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    +55 (51) 9964-6586
+                  </a>
+                </div>
               </div>
               <div className="flex items-start gap-3">
                 <span className="h-6 w-6 rounded-full bg-blue-500/20 text-blue-300 flex items-center justify-center text-xs font-bold shrink-0">2</span>
