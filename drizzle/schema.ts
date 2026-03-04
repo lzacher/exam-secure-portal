@@ -156,3 +156,22 @@ export const auditLogs = mysqlTable("audit_logs", {
 
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type InsertAuditLog = typeof auditLogs.$inferInsert;
+
+/**
+ * Sessões de conversa dos pacientes.
+ * Rastreia o estado da conversa e o nome coletado.
+ */
+export const patientSessions = mysqlTable("patient_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Número de telefone do paciente (formato E.164) */
+  phone: varchar("phone", { length: 32 }).notNull().unique(),
+  /** Nome do paciente coletado via WhatsApp */
+  patientName: varchar("patientName", { length: 256 }),
+  /** Estado da conversa: 'new' = aguardando nome, 'named' = nome coletado */
+  state: mysqlEnum("state", ["new", "named"]).default("new").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PatientSession = typeof patientSessions.$inferSelect;
+export type InsertPatientSession = typeof patientSessions.$inferInsert;

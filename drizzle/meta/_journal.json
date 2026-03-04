@@ -29,6 +29,13 @@
       "when": 1771858598193,
       "tag": "0003_all_new_features",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1772646118868,
+      "tag": "0004_old_thunderball",
+      "breakpoints": true
     }
   ]
 }

@@ -39,6 +39,8 @@ export interface TwilioMediaPayload {
   mediaUrl: string;
   mediaContentType: string;
   numMedia: number;
+  /** Nome do paciente já coletado via conversa (opcional) */
+  patientName?: string;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface TwilioMediaPayload {
  * Retorna o ID do exame criado no banco.
  */
 export async function processExam(payload: TwilioMediaPayload, ipAddress?: string): Promise<number> {
-  const { messageSid, from, body, mediaUrl, mediaContentType } = payload;
+  const { messageSid, from, body, mediaUrl, mediaContentType, patientName: nameFromSession } = payload;
 
   // ── 1. Validar tipo de arquivo ──────────────────────────────────────────────
   if (!ACCEPTED_MIME_TYPES.includes(mediaContentType)) {
@@ -58,7 +60,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
   // ── 2. Criar registro inicial no banco ─────────────────────────────────────
   const examId = await createExam({
     patientPhone: from,
-    patientName: extractPatientName(body),
+    patientName: nameFromSession ?? extractPatientName(body),
     twilioMessageSid: messageSid,
     mimeType: mediaContentType,
     originalFilename: generateFilename(mediaContentType),
@@ -123,7 +125,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
       throw new Error("Configuração do médico não encontrada. Configure o email de destino.");
     }
 
-    const patientName = extractPatientName(body) ?? from;
+    const patientName = nameFromSession ?? extractPatientName(body) ?? from;
 
     // Decide se envia com anexo ou apenas notificação leve
     const withAttachment = config.emailAttachmentEnabled !== 0;

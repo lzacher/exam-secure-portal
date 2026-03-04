@@ -1,6 +1,11 @@
 /**
  * Webhook para receber mensagens do Twilio WhatsApp Business.
  *
+ * Fluxo de coleta do nome do paciente:
+ * 1. Primeira mensagem (sem arquivo): pergunta o nome.
+ * 2. Segunda mensagem (sem arquivo, estado "new"): salva o nome e confirma.
+ * 3. Mensagem com arquivo: processa o exame, associando o nome já coletado.
+ *
  * Segurança:
  * - Validação de assinatura HMAC-SHA1 do Twilio (X-Twilio-Signature)
  * - Apenas tipos de arquivo aceitos (PDF, JPG, PNG)
@@ -11,6 +16,11 @@
 import { Request, Response, Router } from "express";
 import twilio from "twilio";
 import { processExam } from "./examService";
+import {
+  getPatientSession,
+  updateExamsPatientName,
+  upsertPatientSession,
+} from "./db";
 
 const router = Router();
 
@@ -69,6 +79,18 @@ function validateTwilioSignature(req: Request): boolean {
 }
 
 /**
+ * Normaliza o nome recebido: capitaliza cada palavra, remove espaços extras.
+ */
+function normalizeName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
+/**
  * POST /api/webhook/twilio
  * Recebe mensagens do WhatsApp Business via Twilio.
  */
@@ -91,24 +113,62 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
   const numMedia = parseInt(NumMedia ?? "0", 10);
   const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ?? req.ip;
+  const bodyText = (Body ?? "").trim();
 
-  // ── Resposta TwiML imediata (Twilio espera resposta rápida) ────────────────
   res.set("Content-Type", "text/xml");
 
+  // ── Buscar sessão do paciente ──────────────────────────────────────────────
+  const session = await getPatientSession(From);
+
+  // ── Caso 1: Mensagem SEM arquivo ──────────────────────────────────────────
   if (numMedia === 0 || !MediaUrl0) {
-    // Mensagem sem arquivo — orientar o paciente
-    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+    if (!session || session.state === "new") {
+      // Ainda não temos o nome. Se o paciente enviou texto, pode ser o nome.
+      if (bodyText.length >= 2 && bodyText.length <= 100 && !bodyText.startsWith("http")) {
+        // Interpretar como nome
+        const patientName = normalizeName(bodyText);
+        await upsertPatientSession(From, { patientName, state: "named" });
+        // Atualizar exames anteriores deste número que ainda não têm nome
+        await updateExamsPatientName(From, patientName);
+        console.log(`[Webhook] Nome coletado para ${From}: ${patientName}`);
+        res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Message>Olá! Para enviar seu exame, por favor envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa. Obrigado!</Message>
+  <Message>Olá, ${patientName}! 😊 Seu nome foi registrado. Agora envie o arquivo do exame (PDF, JPG ou PNG) diretamente nesta conversa e encaminharemos ao Dr. Zacher com segurança.</Message>
 </Response>`);
+      } else {
+        // Primeira mensagem ou texto inválido — pedir o nome
+        await upsertPatientSession(From, { state: "new" });
+        res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Message>Olá! Bem-vindo ao Portal de Exames do Dr. Zacher Urologista. 👋
+
+Para identificar seu exame, por favor responda com seu *nome completo*.</Message>
+</Response>`);
+      }
+    } else {
+      // Paciente já tem nome — lembrar de enviar o arquivo
+      const name = session.patientName ? `, ${session.patientName}` : "";
+      res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Message>Olá${name}! Para enviar seu exame, por favor envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa. Obrigado!</Message>
+</Response>`);
+    }
     return;
   }
 
-  // ── Processar exame de forma assíncrona ────────────────────────────────────
+  // ── Caso 2: Mensagem COM arquivo — processar exame ────────────────────────
+  // Garantir que temos sessão criada (mesmo que sem nome ainda)
+  if (!session) {
+    await upsertPatientSession(From, { state: "new" });
+  }
+
+  const patientName = session?.patientName ?? undefined;
+
   // Responde imediatamente ao Twilio e processa em background
+  const greeting = patientName ? `, ${patientName}` : "";
   res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Message>Seu exame foi recebido com sucesso! Estamos processando e encaminhando ao médico de forma segura. Você receberá uma confirmação em breve.</Message>
+  <Message>Seu exame foi recebido com sucesso${greeting}! ✅ Estamos processando e encaminhando ao médico de forma segura. Você receberá uma confirmação em breve.</Message>
 </Response>`);
 
   // Processa em background (não bloqueia a resposta)
@@ -121,9 +181,10 @@ router.post("/twilio", async (req: Request, res: Response) => {
         mediaUrl: MediaUrl0,
         mediaContentType: MediaContentType0,
         numMedia,
+        patientName,
       }, ipAddress);
 
-      console.log(`[Webhook] Exame #${examId} processado com sucesso para ${From}`);
+      console.log(`[Webhook] Exame #${examId} processado com sucesso para ${From} (${patientName ?? "sem nome"})`);
     } catch (error: any) {
       console.error(`[Webhook] Erro ao processar exame de ${From}:`, error?.message);
     }

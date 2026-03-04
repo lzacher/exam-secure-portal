@@ -5,6 +5,7 @@ import {
   auditLogs,
   doctorConfigs,
   exams,
+  patientSessions,
   users,
   type InsertAuditLog,
   type InsertDoctorConfig,
@@ -170,4 +171,39 @@ export async function countAuditLogs() {
   if (!db) return 0;
   const result = await db.select({ count: sql<number>`count(*)` }).from(auditLogs);
   return result[0]?.count ?? 0;
+}
+
+// ─── Patient Sessions ─────────────────────────────────────────────────────────
+
+/**
+ * Retorna a sessão do paciente pelo telefone, ou null se não existir.
+ */
+export async function getPatientSession(phone: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(patientSessions).where(eq(patientSessions.phone, phone)).limit(1);
+  return result[0] ?? null;
+}
+
+/**
+ * Cria ou atualiza a sessão do paciente.
+ */
+export async function upsertPatientSession(phone: string, data: { patientName?: string; state?: "new" | "named" }) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getPatientSession(phone);
+  if (existing) {
+    await db.update(patientSessions).set(data).where(eq(patientSessions.phone, phone));
+  } else {
+    await db.insert(patientSessions).values({ phone, ...data });
+  }
+}
+
+/**
+ * Atualiza o patientName de todos os exames de um telefone que ainda não têm nome.
+ */
+export async function updateExamsPatientName(phone: string, patientName: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(exams).set({ patientName }).where(eq(exams.patientPhone, phone));
 }
