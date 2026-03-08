@@ -1,7 +1,7 @@
 # Documentação Técnica — Portal Seguro de Exames
 
-**Versão:** 1.1.0  
-**Data:** Fevereiro de 2026  
+**Versão:** 1.2.0  
+**Data:** Março de 2026  
 **Autor:** Manus AI  
 **Repositório:** [github.com/lzacher/exam-secure-portal](https://github.com/lzacher/exam-secure-portal)  
 **URL de Produção:** [https://examportal-ze9lozzd.manus.space](https://examportal-ze9lozzd.manus.space)
@@ -10,18 +10,23 @@
 
 ## Histórico de Versões
 
-| Versão | Data | Descrição |
-|---|---|---|
-| 1.0.0 | 22/02/2026 | Versão inicial: webhook Twilio, criptografia AES-256-GCM, S3, Resend, painel administrativo |
-| 1.1.0 | 23/02/2026 | Correção crítica de migração de banco; novas colunas em `exams` e `doctor_configs`; funcionalidade de resposta ao paciente via WhatsApp; status clínico do exame; fluxo completo validado em produção |
+| Versão | Data | Checkpoint | Descrição |
+|---|---|---|---|
+| 1.0.0 | 22/02/2026 | `195af050` | Versão inicial: webhook Twilio (Sandbox), criptografia AES-256-GCM, S3, Resend, painel administrativo |
+| 1.1.0 | 23/02/2026 | `74936024` | Correção crítica de migração de banco; novas colunas em `exams` e `doctor_configs`; funcionalidade de resposta ao paciente via WhatsApp; status clínico do exame; fluxo completo validado em produção |
+| 1.1.1 | 01/03/2026 | `f1e1b1d9` | Credenciais Twilio Live atualizadas (TWILIO_ACCOUNT_SID e TWILIO_AUTH_TOKEN); corrige erro 403 Forbidden no webhook |
+| 1.1.2 | 01/03/2026 | `fa14f5ee` | TWILIO_WHATSAPP_FROM atualizado para número de produção `whatsapp:+555199646586` (substituía Sandbox `+14155238886`) |
+| 1.1.3 | 01/03/2026 | `86d3aefa` | Corrigido dígito extra no número Twilio: `+5551999646586` → `+555199646586` (erro 63007) |
+| 1.1.4 | 01/03/2026 | `9dd4e371` | Página inicial atualizada com número de produção +55 (51) 9964-6586 e botão clicável para WhatsApp |
+| 1.2.0 | 01/03/2026 | `16db45eb` | Coleta do nome do paciente via WhatsApp (nova tabela `patient_sessions`); exibição do nome no Dashboard; correção do HMR WebSocket do Vite (clientPort 443, protocolo WSS) |
 
 ---
 
 ## 1. Visão Geral do Sistema
 
-O **Portal Seguro de Exames** é uma aplicação web full-stack desenvolvida para receber exames médicos enviados por pacientes via WhatsApp Business, criptografá-los com AES-256-GCM e encaminhá-los automaticamente ao médico responsável por email. Todo o sistema foi projetado em conformidade com a **Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018)** [1], com rastreabilidade completa por meio de logs de auditoria.
+O **Portal Seguro de Exames** é uma aplicação web full-stack desenvolvida para o consultório do Dr. Zacher Urologista. Permite que pacientes enviem exames médicos via WhatsApp Business, que são criptografados com AES-256-GCM e encaminhados automaticamente ao médico por email. Todo o sistema foi projetado em conformidade com a **Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018)** [1], com rastreabilidade completa por meio de logs de auditoria.
 
-O fluxo principal de dados segue a seguinte sequência: o paciente envia um arquivo PDF ou imagem pelo WhatsApp → o Twilio recebe a mensagem e aciona o webhook do portal → o servidor valida, criptografa e armazena o arquivo no S3 → o Resend envia o exame por email ao médico → o médico visualiza o exame no painel administrativo e pode responder ao paciente diretamente pelo Dashboard → a resposta é enviada de volta ao paciente via WhatsApp.
+O fluxo principal de dados segue a seguinte sequência: o paciente envia uma mensagem para o número de WhatsApp de produção `+55 51 9964-6586` → o sistema coleta o nome do paciente na primeira interação → o paciente envia o arquivo PDF ou imagem → o Twilio aciona o webhook do portal → o servidor valida, criptografa e armazena o arquivo no S3 → o Resend envia o exame por email ao médico → o médico visualiza o exame no painel administrativo e pode responder ao paciente diretamente pelo Dashboard → a resposta é enviada de volta ao paciente via WhatsApp.
 
 ---
 
@@ -49,61 +54,85 @@ O fluxo principal de dados segue a seguinte sequência: o paciente envia um arqu
 
 ```
 exam-secure-portal/
-├── client/                     # Frontend React
+├── client/                          # Frontend React
+│   ├── index.html                   # Ponto de entrada HTML
 │   ├── src/
-│   │   ├── pages/              # Páginas da aplicação
-│   │   │   ├── Home.tsx        # Página pública para pacientes
-│   │   │   ├── Dashboard.tsx   # Painel com estatísticas e exames recentes
-│   │   │   ├── Exams.tsx       # Listagem de exames + resposta ao paciente
-│   │   │   ├── Settings.tsx    # Configurações do médico
-│   │   │   └── AuditLogs.tsx   # Logs de auditoria LGPD
-│   │   ├── components/         # Componentes reutilizáveis
+│   │   ├── pages/
+│   │   │   ├── Home.tsx             # Página pública para pacientes
+│   │   │   ├── Dashboard.tsx        # Painel com estatísticas e exames recentes
+│   │   │   ├── Exams.tsx            # Listagem de exames + resposta ao paciente
+│   │   │   ├── Settings.tsx         # Configurações do médico
+│   │   │   └── AuditLogs.tsx        # Logs de auditoria LGPD
+│   │   ├── components/
 │   │   │   └── DashboardLayout.tsx  # Layout com sidebar
-│   │   └── lib/trpc.ts         # Cliente tRPC
-├── server/                     # Backend Express
-│   ├── webhookTwilio.ts        # Endpoint do webhook Twilio
-│   ├── examService.ts          # Serviço de processamento de exames
-│   ├── crypto.ts               # Módulo de criptografia AES-256-GCM
-│   ├── db.ts                   # Helpers de banco de dados
-│   ├── routers.ts              # Procedimentos tRPC
-│   ├── storage.ts              # Helpers S3
-│   └── exam.test.ts            # Testes unitários
+│   │   ├── lib/trpc.ts              # Cliente tRPC
+│   │   └── index.css                # Estilos globais e variáveis CSS
+├── server/                          # Backend Express
+│   ├── webhookTwilio.ts             # Endpoint do webhook Twilio + coleta de nome
+│   ├── examService.ts               # Serviço de processamento de exames
+│   ├── crypto.ts                    # Módulo de criptografia AES-256-GCM
+│   ├── db.ts                        # Helpers de banco de dados
+│   ├── routers.ts                   # Procedimentos tRPC
+│   ├── storage.ts                   # Helpers S3
+│   └── exam.test.ts                 # Testes unitários
 ├── drizzle/
-│   ├── schema.ts               # Schema do banco de dados
-│   ├── 0000_safe_shatterstar.sql
+│   ├── schema.ts                    # Schema do banco de dados (fonte da verdade)
+│   ├── 0000_safe_shatterstar.sql    # Migração inicial (users, exams, audit_logs)
 │   ├── 0001_familiar_puppet_master.sql
 │   ├── 0002_lame_lockjaw.sql
-│   └── 0003_all_new_features.sql  # Migração v1.1.0
-├── TECHNICAL.md                # Este documento
-├── MANUAL_USUARIO.md           # Manual do usuário
-└── CONTEXTO_MANUS.md           # Contexto para novas sessões do Manus AI
+│   ├── 0003_all_new_features.sql    # Migração v1.1.0 (novas colunas)
+│   └── 0004_patient_sessions.sql    # Migração v1.2.0 (patient_sessions)
+├── vite.config.ts                   # Configuração do Vite (HMR WSS)
+├── TECHNICAL.md                     # Este documento
+├── MANUAL_USUARIO.md                # Manual do usuário
+├── CONTEXTO_MANUS.md                # Contexto para novas sessões do Manus AI
+├── ROADMAP_v1.3.0.md                # Roadmap de funcionalidades futuras
+└── GUIA_WHATSAPP_BUSINESS_TWILIO.md # Guia de configuração WhatsApp Business
 ```
 
 ### 2.3 Diagrama de Fluxo de Dados
 
 ```
-Paciente (WhatsApp)
+Paciente (WhatsApp) → +55 51 9964-6586
        │
-       │  Envia PDF/Imagem
+       │  1ª mensagem (sem arquivo)
        ▼
-Twilio WhatsApp Business (+1 415 523 8886)
+Twilio WhatsApp Business API
        │
        │  POST /api/webhook/twilio
        │  Header: X-Twilio-Signature (HMAC-SHA1)
        ▼
 webhookTwilio.ts
        │  1. Valida assinatura HMAC-SHA1
-       │  2. Responde TwiML ao Twilio (< 5s)
-       │  3. Processa em background (setImmediate)
+       │  2. Consulta patient_sessions (estado da conversa)
+       │  3. Se estado "new" → pede nome ao paciente
+       │  4. Responde TwiML ao Twilio (< 5s)
+       ▼
+Paciente responde com o nome
+       │
+       │  2ª mensagem (texto = nome)
+       ▼
+webhookTwilio.ts
+       │  5. Salva nome em patient_sessions (estado → "named")
+       │  6. Atualiza exames anteriores sem nome
+       │  7. Confirma nome ao paciente
+       ▼
+Paciente envia arquivo (PDF/JPG/PNG)
+       │
+       │  Mensagem com mídia
+       ▼
+webhookTwilio.ts
+       │  8. Responde confirmação ao Twilio (< 5s)
+       │  9. Processa em background (setImmediate)
        ▼
 examService.ts
-       │  4. Download do arquivo via Twilio API (autenticado)
-       │  5. Valida MIME type e tamanho (máx. 10 MB)
-       │  6. Criptografa com AES-256-GCM
-       │  7. Upload para S3 (chave não-enumerável)
-       │  8. Envia email via Resend com arquivo em anexo
-       │  9. Registra logs de auditoria em cada etapa
-       │ 10. Envia notificação push ao médico
+       │ 10. Download do arquivo via Twilio API (autenticado)
+       │ 11. Valida MIME type e tamanho (máx. 10 MB)
+       │ 12. Criptografa com AES-256-GCM
+       │ 13. Upload para S3 (chave não-enumerável)
+       │ 14. Envia email via Resend com arquivo em anexo
+       │ 15. Registra logs de auditoria em cada etapa
+       │ 16. Envia notificação push ao médico
        ▼
 Médico (Email: leonardo.zacher@gmail.com)
        │
@@ -128,9 +157,20 @@ O webhook é o ponto de entrada do sistema. Ele recebe requisições `POST` do T
 
 A validação de segurança utiliza o algoritmo **HMAC-SHA1** para verificar a autenticidade da requisição [2]. O Twilio assina cada requisição com o `TWILIO_AUTH_TOKEN` e envia a assinatura no header `X-Twilio-Signature`. O servidor recalcula a assinatura e compara — se não bater, retorna HTTP 403.
 
-Uma particularidade importante: em ambientes com proxy reverso (como o Manus), a URL reconstruída pelo servidor pode diferir da URL que o Twilio usou para assinar. Por isso, o código tenta **múltiplas variações de URL** (URL fixa de produção, `x-forwarded-host`, `host` nativo) até encontrar uma que valide com sucesso.
+Uma particularidade importante: em ambientes com proxy reverso (como o Manus), a URL reconstruída pelo servidor pode diferir da URL que o Twilio usou para assinar. Por isso, o código tenta **múltiplas variações de URL** (URL fixa de produção, `x-forwarded-host`, `host` nativo) até encontrar uma que valide com sucesso. A URL de produção fixa `https://examportal-ze9lozzd.manus.space/api/webhook/twilio` é sempre a primeira tentada, pois é a que o Twilio usa para assinar.
 
-O webhook responde ao Twilio imediatamente com uma mensagem TwiML de confirmação ao paciente e processa o exame de forma assíncrona via `setImmediate`, evitando timeout na resposta (o Twilio aguarda no máximo 15 segundos).
+#### Fluxo de Coleta do Nome do Paciente (v1.2.0)
+
+O webhook implementa uma máquina de estados simples baseada na tabela `patient_sessions`:
+
+| Estado | Condição | Ação |
+|---|---|---|
+| Sessão inexistente | Primeira mensagem sem arquivo | Cria sessão com estado `new`, pede nome |
+| `new` + texto válido (2–100 chars) | Paciente respondeu com nome | Salva nome, muda estado para `named`, confirma |
+| `named` + sem arquivo | Paciente enviou texto | Lembra de enviar o arquivo |
+| Qualquer estado + arquivo | Paciente enviou exame | Processa exame com nome associado |
+
+O webhook responde ao Twilio imediatamente com uma mensagem TwiML e processa o exame de forma assíncrona via `setImmediate`, evitando timeout na resposta (o Twilio aguarda no máximo 15 segundos).
 
 ### 3.2 Serviço de Exames (`server/examService.ts`)
 
@@ -175,16 +215,22 @@ PBKDF2 iterations = 100.000
 
 O módulo expõe funções de acesso ao banco de dados organizadas por entidade. As principais são:
 
-| Função | Descrição |
-|---|---|
-| `createExam(data)` | Cria um novo registro de exame |
-| `updateExam(id, data)` | Atualiza campos de um exame |
-| `getExamById(id)` | Busca exame por ID |
-| `listExams(limit, offset)` | Lista exames com paginação |
-| `getDoctorConfig()` | Retorna configuração do médico |
-| `upsertDoctorConfig(data)` | Cria ou atualiza configuração |
-| `createAuditLog(data)` | Registra evento de auditoria |
-| `listAuditLogs(limit, offset)` | Lista logs com paginação |
+| Função | Entidade | Descrição |
+|---|---|---|
+| `createExam(data)` | Exams | Cria um novo registro de exame |
+| `updateExam(id, data)` | Exams | Atualiza campos de um exame |
+| `getExamById(id)` | Exams | Busca exame por ID |
+| `listExams(limit, offset)` | Exams | Lista exames com paginação (ordem decrescente) |
+| `countExams()` | Exams | Conta total de exames |
+| `getExamStats()` | Exams | Retorna contadores por status |
+| `getDoctorConfig()` | DoctorConfigs | Retorna configuração do médico |
+| `upsertDoctorConfig(data)` | DoctorConfigs | Cria ou atualiza configuração |
+| `createAuditLog(data)` | AuditLogs | Registra evento de auditoria |
+| `listAuditLogs(limit, offset)` | AuditLogs | Lista logs com paginação |
+| `countAuditLogs()` | AuditLogs | Conta total de logs |
+| `getPatientSession(phone)` | PatientSessions | Retorna sessão do paciente pelo telefone |
+| `upsertPatientSession(phone, data)` | PatientSessions | Cria ou atualiza sessão do paciente |
+| `updateExamsPatientName(phone, name)` | Exams | Atualiza nome em todos os exames do número |
 
 ### 3.5 Procedimentos tRPC (`server/routers.ts`)
 
@@ -218,12 +264,12 @@ Armazena os metadados de cada exame recebido. O arquivo em si **nunca é armazen
 |---|---|---|---|
 | `id` | INT PK | Identificador único auto-incrementado | v1.0.0 |
 | `patientPhone` | VARCHAR(32) | Número do paciente em formato E.164 | v1.0.0 |
-| `patientName` | VARCHAR(256) | Nome extraído da mensagem (opcional) | v1.0.0 |
+| `patientName` | VARCHAR(256) | Nome do paciente (coletado via sessão) | v1.0.0 |
 | `twilioMessageSid` | VARCHAR(64) | SID único da mensagem no Twilio | v1.0.0 |
 | `mimeType` | VARCHAR(64) | Tipo MIME do arquivo original | v1.0.0 |
 | `originalFilename` | VARCHAR(256) | Nome gerado para o arquivo | v1.0.0 |
 | `fileSize` | BIGINT | Tamanho em bytes | v1.0.0 |
-| `s3Key` | VARCHAR(512) | Chave do arquivo criptografado no S3 | v1.0.0 |
+| `s3Key` | VARCHAR(512) | Chave S3 do arquivo criptografado | v1.0.0 |
 | `encryptionIv` | VARCHAR(64) | IV AES-256-GCM em hexadecimal | v1.0.0 |
 | `encryptionTag` | VARCHAR(64) | Auth tag AES-256-GCM em hexadecimal | v1.0.0 |
 | `status` | ENUM | `received`, `encrypted`, `sent`, `error` | v1.0.0 |
@@ -251,9 +297,12 @@ Armazena as configurações do médico destinatário. O sistema suporta apenas u
 | `specialty` | VARCHAR(128) | Especialidade (opcional) | v1.0.0 |
 | `fromEmail` | VARCHAR(320) | Email remetente (configurado no Resend) | v1.0.0 |
 | `fromName` | VARCHAR(128) | Nome exibido no remetente | v1.0.0 |
+| `acceptedMimeTypes` | TEXT | Tipos aceitos em JSON array | v1.0.0 |
 | `maxFileSizeBytes` | BIGINT | Tamanho máximo aceito (padrão: 10 MB) | v1.0.0 |
 | `pushNotificationsEnabled` | INT | 1 = ativo, 0 = inativo | v1.0.0 |
 | `emailAttachmentEnabled` | INT | 1 = envia com anexo, 0 = apenas notificação | **v1.1.0** |
+| `createdAt` | TIMESTAMP | Data/hora de criação | v1.0.0 |
+| `updatedAt` | TIMESTAMP | Data/hora da última atualização | v1.0.0 |
 
 ### 4.3 Tabela `audit_logs`
 
@@ -262,7 +311,7 @@ Registra todas as operações sobre dados sensíveis para rastreabilidade confor
 | Coluna | Tipo | Descrição |
 |---|---|---|
 | `id` | INT PK | Identificador |
-| `examId` | INT | Referência ao exame (FK) |
+| `examId` | INT | Referência ao exame (FK, opcional) |
 | `action` | ENUM | Tipo de ação (ver lista abaixo) |
 | `description` | TEXT | Descrição detalhada |
 | `ipAddress` | VARCHAR(64) | IP de origem |
@@ -270,15 +319,40 @@ Registra todas as operações sobre dados sensíveis para rastreabilidade confor
 | `metadata` | TEXT | Dados extras em JSON |
 | `createdAt` | TIMESTAMP | Data/hora do evento |
 
-**Tipos de ação registrados (v1.1.0):** `exam_received`, `exam_encrypted`, `exam_uploaded_s3`, `exam_sent_email`, `exam_resent_email`, `exam_error`, `exam_replied`, `config_updated`, `admin_login`, `admin_viewed_exam`, `admin_viewed_file`, `exam_status_changed`.
+**Tipos de ação registrados:** `exam_received`, `exam_encrypted`, `exam_uploaded_s3`, `exam_sent_email`, `exam_resent_email`, `exam_error`, `exam_replied`, `config_updated`, `admin_login`, `admin_viewed_exam`, `admin_viewed_file`, `exam_status_changed`.
 
-### 4.4 Tabela `users`
+### 4.4 Tabela `patient_sessions` (v1.2.0)
+
+Rastreia o estado da conversa de cada paciente e armazena o nome coletado. Cada número de telefone possui exatamente um registro (chave única em `phone`).
+
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `id` | INT PK | Identificador |
+| `phone` | VARCHAR(32) UNIQUE | Número do paciente em formato E.164 |
+| `patientName` | VARCHAR(256) | Nome coletado via WhatsApp |
+| `state` | ENUM | `new` = aguardando nome, `named` = nome coletado |
+| `createdAt` | TIMESTAMP | Data/hora de criação |
+| `updatedAt` | TIMESTAMP | Data/hora da última atualização |
+
+### 4.5 Tabela `users`
 
 Gerenciada pelo sistema de autenticação Manus OAuth. O campo `role` controla o acesso ao painel administrativo — apenas usuários com `role = 'admin'` podem acessar os procedimentos protegidos.
 
-### 4.5 Migrações do Banco de Dados
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `id` | INT PK | Identificador |
+| `openId` | VARCHAR(64) UNIQUE | ID único do provedor OAuth |
+| `name` | TEXT | Nome do usuário |
+| `email` | VARCHAR(320) | Email do usuário |
+| `loginMethod` | VARCHAR(64) | Método de login |
+| `role` | ENUM | `user` ou `admin` |
+| `createdAt` | TIMESTAMP | Data/hora de criação |
+| `updatedAt` | TIMESTAMP | Data/hora da última atualização |
+| `lastSignedIn` | TIMESTAMP | Último login |
 
-As migrações são gerenciadas pelo **Drizzle ORM** [6] e registradas na tabela `__drizzle_migrations`. O arquivo de migração mais recente é `drizzle/0003_all_new_features.sql`.
+### 4.6 Migrações do Banco de Dados
+
+As migrações são gerenciadas pelo **Drizzle ORM** [6] e registradas na tabela `__drizzle_migrations`. O arquivo de migração mais recente é `drizzle/0004_patient_sessions.sql`.
 
 > **Atenção para novos ambientes:** ao configurar o sistema em um novo ambiente (ou após restaurar o banco), é obrigatório executar `pnpm db:push` para garantir que todas as migrações estejam aplicadas. A ausência das colunas da v1.1.0 causa falha silenciosa nas queries do Drizzle ORM (erro "Unknown column"), fazendo a lista de exames aparecer vazia no Dashboard mesmo com dados no banco.
 
@@ -290,9 +364,58 @@ pnpm db:push
 
 ---
 
-## 5. Segurança e Conformidade LGPD
+## 5. Configuração do Twilio WhatsApp Business
 
-### 5.1 Medidas Técnicas Implementadas
+### 5.1 Dados do Número de Produção
+
+| Parâmetro | Valor |
+|---|---|
+| Número de produção (exibido ao paciente) | +55 (51) 9964-6586 |
+| Número no formato Twilio (E.164) | `+555199646586` |
+| Variável de ambiente | `TWILIO_WHATSAPP_FROM=whatsapp:+555199646586` |
+| WABA ID (Meta) | `2140702746670983` |
+| Business Manager ID (Meta) | `654381733305489` |
+| Phone Number ID (Meta) | `1014112278454472` |
+| Messaging Service | Portal Exame Seguro (`MGfc602838...`) |
+
+> **Atenção ao formato do número:** O número deve ter **12 dígitos** após o `+` (código do país 55 + DDD 51 + 8 dígitos do número). O formato incorreto `+5551999646586` (13 dígitos, com o 9 extra do celular) causa o erro Twilio **63007** ("Channel could not authenticate the sender").
+
+### 5.2 Configuração do Webhook no Twilio
+
+O webhook deve ser configurado no console do Twilio com as seguintes informações:
+
+| Campo | Valor |
+|---|---|
+| URL do webhook | `https://examportal-ze9lozzd.manus.space/api/webhook/twilio` |
+| Método HTTP | `POST` |
+| Evento | `A Message Comes In` |
+
+A URL deve ser configurada no número de produção, **não** no Messaging Service, para garantir que a assinatura HMAC-SHA1 seja validada corretamente.
+
+### 5.3 Validação de Assinatura HMAC-SHA1
+
+O Twilio assina cada requisição com o `TWILIO_AUTH_TOKEN` usando HMAC-SHA1 [2]. O servidor tenta validar a assinatura contra múltiplas variações de URL para compatibilidade com o proxy reverso do Manus:
+
+```typescript
+const urlVariants = [
+  // 1. URL fixa de produção (confirmada em produção)
+  "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
+  // 2. x-forwarded-proto + x-forwarded-host
+  `${forwardedProto}://${forwardedHost}${path}`,
+  // 3. https + x-forwarded-host
+  `https://${forwardedHost}${path}`,
+  // 4. x-forwarded-proto + host
+  `${forwardedProto}://${host}${path}`,
+  // 5. https + host
+  `https://${host}${path}`,
+];
+```
+
+---
+
+## 6. Segurança e Conformidade LGPD
+
+### 6.1 Medidas Técnicas Implementadas
 
 O sistema implementa múltiplas camadas de proteção para dados de saúde, conforme exigido pelo **Art. 46 da LGPD** [1] (medidas técnicas e administrativas de segurança):
 
@@ -306,34 +429,55 @@ O sistema implementa múltiplas camadas de proteção para dados de saúde, conf
 
 **Validação de entrada:** o webhook valida a assinatura HMAC-SHA1 do Twilio [2], o tipo MIME do arquivo (apenas PDF, JPG, PNG) e o tamanho máximo (10 MB) antes de processar qualquer dado.
 
-### 5.2 Dados Pessoais Tratados
+### 6.2 Dados Pessoais Tratados
 
 | Dado | Base Legal (LGPD) | Finalidade |
 |---|---|---|
 | Número de telefone do paciente | Legítimo interesse / Saúde (Art. 11) | Identificação e rastreabilidade |
-| Nome do paciente (quando informado) | Saúde (Art. 11) | Identificação no email ao médico |
+| Nome do paciente (coletado via WhatsApp) | Saúde (Art. 11) | Identificação no email ao médico e no Dashboard |
 | Arquivo de exame (PDF/imagem) | Saúde (Art. 11) | Encaminhamento ao médico |
 | IP de origem | Legítimo interesse | Auditoria de segurança |
 
 ---
 
-## 6. Variáveis de Ambiente
+## 7. Variáveis de Ambiente
 
 Todas as credenciais são gerenciadas pelo ambiente seguro do Manus e **nunca devem ser commitadas no repositório**. As variáveis necessárias são:
 
 | Variável | Descrição | Onde Obter |
 |---|---|---|
-| `TWILIO_ACCOUNT_SID` | SID da conta Twilio | Console Twilio → Account Info |
-| `TWILIO_AUTH_TOKEN` | Token de autenticação Twilio | Console Twilio → Account Info |
+| `TWILIO_ACCOUNT_SID` | SID da conta Twilio (Live) | Console Twilio → Account Info |
+| `TWILIO_AUTH_TOKEN` | Token de autenticação Twilio (Live) | Console Twilio → Account Info |
+| `TWILIO_WHATSAPP_FROM` | Número remetente no formato `whatsapp:+555199646586` | Configurado manualmente |
 | `RESEND_API_KEY` | Chave da API do Resend | resend.com/api-keys |
 | `ENCRYPTION_KEY` | Chave mestra de criptografia (64 chars hex) | Gerada automaticamente pelo Manus |
 | `DATABASE_URL` | String de conexão MySQL/TiDB | Gerenciado pelo Manus |
 | `JWT_SECRET` | Segredo para assinar cookies de sessão | Gerenciado pelo Manus |
 | `VITE_APP_ID` | ID da aplicação Manus OAuth | Gerenciado pelo Manus |
+| `OWNER_OPEN_ID` | OpenID do proprietário (recebe role admin) | Gerenciado pelo Manus |
+
+> **Importante:** Usar sempre as credenciais **Live** do Twilio (não Test). As credenciais Test retornam erro 403 Forbidden no webhook de produção.
 
 ---
 
-## 7. Testes
+## 8. Configuração do Vite (HMR WebSocket)
+
+O arquivo `vite.config.ts` configura o Hot Module Replacement (HMR) para funcionar corretamente atrás do proxy reverso HTTPS do Manus. Sem esta configuração, o browser tenta conectar ao WebSocket via `ws://` na porta padrão, causando erros de conexão no painel de preview.
+
+```typescript
+server: {
+  hmr: {
+    clientPort: 443,   // Porta HTTPS do proxy reverso
+    protocol: "wss",   // WebSocket Secure (WSS)
+  },
+}
+```
+
+Esta configuração afeta apenas o ambiente de desenvolvimento — em produção, o Vite não é utilizado.
+
+---
+
+## 9. Testes
 
 O projeto possui **13 testes unitários** organizados em dois arquivos:
 
@@ -357,9 +501,9 @@ pnpm test
 
 ---
 
-## 8. Deploy e Publicação
+## 10. Deploy e Publicação
 
-### 8.1 Infraestrutura
+### 10.1 Infraestrutura
 
 O projeto é hospedado na plataforma **Manus**, que gerencia automaticamente:
 
@@ -370,9 +514,7 @@ O projeto é hospedado na plataforma **Manus**, que gerencia automaticamente:
 - Proxy reverso com headers `x-forwarded-*`
 - Variáveis de ambiente seguras (nunca expostas no código)
 
-### 8.2 Procedimento de Publicação
-
-O processo de publicação segue os seguintes passos:
+### 10.2 Procedimento de Publicação
 
 **Passo 1 — Salvar Checkpoint**
 
@@ -400,7 +542,7 @@ https://examportal-ze9lozzd.manus.space/
 
 > **Importante:** As migrações de banco de dados são aplicadas ao banco compartilhado de produção, não ao banco local. Ao publicar uma nova versão que inclua alterações de schema, execute `pnpm db:push` antes de publicar para garantir que o banco esteja sincronizado com o schema do código.
 
-### 8.3 Sincronização com GitHub
+### 10.3 Sincronização com GitHub
 
 O checkpoint salva automaticamente o código no repositório privado `lzacher/exam-secure-portal` (branch `main`). Para verificar o estado do repositório:
 
@@ -410,7 +552,7 @@ git log --oneline -5   # últimos 5 commits
 git status             # alterações pendentes
 ```
 
-### 8.4 Rollback
+### 10.4 Rollback
 
 Em caso de problemas após a publicação, é possível reverter para um checkpoint anterior diretamente pelo painel de gerenciamento do Manus:
 
@@ -420,7 +562,7 @@ Management UI → Checkpoints → selecionar versão anterior → botão "Rollba
 
 ---
 
-## 9. Dependências Principais
+## 11. Dependências Principais
 
 | Pacote | Versão | Finalidade |
 |---|---|---|
@@ -437,15 +579,19 @@ Management UI → Checkpoints → selecionar versão anterior → botão "Rollba
 
 ---
 
-## 10. Manutenção e Evolução
+## 12. Manutenção e Evolução
 
 ### Adicionando suporte a múltiplos médicos
 
 O schema atual suporta apenas um registro em `doctor_configs`. Para suportar múltiplos médicos, seria necessário: adicionar uma coluna `whatsappNumber` em `doctor_configs` para roteamento por número de destino, e modificar `examService.ts` para buscar a configuração correta com base no número Twilio que recebeu a mensagem.
 
-### Ativando número WhatsApp Business próprio
+### Resetando o nome de um paciente
 
-Quando o número `+55 51 99964-6586` for aprovado no Twilio como WhatsApp Sender, basta atualizar a URL do webhook no console do Twilio para o novo número. A linha com a URL fixa de produção em `webhookTwilio.ts` deve ser mantida, pois ela é usada para validação da assinatura HMAC-SHA1.
+Para redefinir o nome de um paciente e reiniciar o fluxo de coleta, execute diretamente no banco:
+
+```sql
+UPDATE patient_sessions SET state = 'new', patientName = NULL WHERE phone = 'whatsapp:+5551XXXXXXXXX';
+```
 
 ### Verificando domínio de email no Resend
 
@@ -463,7 +609,7 @@ Este comando aplica todas as migrações pendentes e sincroniza o schema do banc
 
 ---
 
-## 11. Registro de Bugs Corrigidos
+## 13. Registro de Bugs Corrigidos
 
 ### v1.1.0 — 23/02/2026: Lista de exames vazia no Dashboard
 
@@ -475,23 +621,56 @@ Os contadores funcionavam porque usavam `SELECT COUNT(*)`, que não referencia c
 
 **Solução aplicada:**
 
-1. Aplicação manual das colunas faltantes via `node` + `mysql2`:
-   ```sql
-   ALTER TABLE exams ADD COLUMN messageBody TEXT;
-   ALTER TABLE exams ADD COLUMN replyText TEXT;
-   ALTER TABLE exams ADD COLUMN repliedAt TIMESTAMP NULL;
-   ALTER TABLE exams ADD COLUMN replySent INT DEFAULT 0;
-   ALTER TABLE exams ADD COLUMN clinicalStatus ENUM('received','in_review','completed') NOT NULL DEFAULT 'received';
-   ALTER TABLE doctor_configs ADD COLUMN emailAttachmentEnabled INT DEFAULT 1;
-   ```
-
-2. Atualização do enum `action` em `audit_logs` para incluir os novos valores (`exam_replied`, `admin_viewed_file`, `exam_status_changed`).
-
-3. Sincronização da tabela `__drizzle_migrations` com os hashes das migrações aplicadas.
-
-4. Confirmação com `pnpm db:push` → "No schema changes, nothing to migrate".
+```sql
+ALTER TABLE exams ADD COLUMN messageBody TEXT;
+ALTER TABLE exams ADD COLUMN replyText TEXT;
+ALTER TABLE exams ADD COLUMN repliedAt TIMESTAMP NULL;
+ALTER TABLE exams ADD COLUMN replySent INT DEFAULT 0;
+ALTER TABLE exams ADD COLUMN clinicalStatus ENUM('received','in_review','completed') NOT NULL DEFAULT 'received';
+ALTER TABLE doctor_configs ADD COLUMN emailAttachmentEnabled INT DEFAULT 1;
+```
 
 **Prevenção:** Sempre executar `pnpm db:push` após sincronizar código do GitHub que contenha novas migrações, antes de publicar.
+
+---
+
+### v1.1.1 — 01/03/2026: Erro 403 Forbidden no webhook Twilio
+
+**Sintoma:** O webhook retornava HTTP 403 para todas as requisições do Twilio, impedindo o recebimento de exames.
+
+**Causa raiz:** As variáveis `TWILIO_ACCOUNT_SID` e `TWILIO_AUTH_TOKEN` estavam configuradas com as credenciais de **Test** do Twilio, não as de **Live**. As credenciais Test não são aceitas em produção.
+
+**Solução:** Atualizar as variáveis no painel de Secrets do Manus com os valores Live do console Twilio (Account Info → Live Credentials).
+
+---
+
+### v1.1.2 — 01/03/2026: Respostas do médico enviadas pelo Sandbox em vez do número de produção
+
+**Sintoma:** As respostas do médico eram enviadas ao paciente a partir do número Sandbox do Twilio (`+1 415 523 8886`) em vez do número de produção `+55 51 9964-6586`.
+
+**Causa raiz:** A variável `TWILIO_WHATSAPP_FROM` estava com o valor padrão do Sandbox (`whatsapp:+14155238886`).
+
+**Solução:** Atualizar `TWILIO_WHATSAPP_FROM=whatsapp:+555199646586` no painel de Secrets do Manus.
+
+---
+
+### v1.1.3 — 01/03/2026: Erro 63007 ao enviar respostas
+
+**Sintoma:** O Twilio retornava erro `63007 - Channel could not authenticate the sender` ao tentar enviar respostas do médico.
+
+**Causa raiz:** O número estava configurado com um dígito extra: `+5551999646586` (13 dígitos) em vez de `+555199646586` (12 dígitos). O número correto registrado no Twilio é `+555199646586` — o `9` extra do celular brasileiro não faz parte do número E.164 registrado.
+
+**Solução:** Corrigir `TWILIO_WHATSAPP_FROM=whatsapp:+555199646586` (remover o `9` extra).
+
+---
+
+### v1.2.0 — 01/03/2026: Erro de WebSocket HMR no painel de preview
+
+**Sintoma:** O console do browser exibia erro de conexão WebSocket (`ws://localhost:24678`) no painel de preview do Manus, gerando ruído nos logs de desenvolvimento.
+
+**Causa raiz:** O Vite tentava conectar ao servidor HMR via `ws://` na porta padrão, mas o ambiente Manus usa proxy reverso HTTPS na porta 443.
+
+**Solução:** Configurar `vite.config.ts` com `hmr: { clientPort: 443, protocol: "wss" }`.
 
 ---
 
@@ -503,3 +682,4 @@ Os contadores funcionavam porque usavam `SELECT COUNT(*)`, que não referencia c
 [4]: https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options "Node.js Crypto — createCipheriv"
 [5]: https://trpc.io/docs "tRPC Documentation"
 [6]: https://orm.drizzle.team/docs/overview "Drizzle ORM Documentation"
+[7]: https://www.twilio.com/docs/whatsapp/api "Twilio WhatsApp Business API Documentation"
