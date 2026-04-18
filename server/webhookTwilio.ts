@@ -59,6 +59,27 @@ export function validarCPF(cpf: string): boolean {
   return parseInt(n[9]) === d1 && parseInt(n[10]) === d2;
 }
 
+/** Saudações e palavras comuns que não são nomes válidos */
+const SAUDACOES_BLOQUEADAS = [
+  "ola", "oi", "bom dia", "boa tarde", "boa noite", "boas",
+  "hello", "hi", "hey", "tudo bem", "tudo bom", "ok", "okay",
+  "sim", "nao", "nao", "obrigado", "obrigada", "valeu", "vlw",
+  "opa", "eai", "e ai", "ae", "opa", "boa", "blz", "beleza",
+  "quero enviar", "enviar exame", "exame", "teste", "test",
+];
+
+/**
+ * Verifica se o texto é uma saudação ou palavra comum (não é um nome).
+ */
+function isSaudacao(text: string): boolean {
+  const normalizado = text
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return SAUDACOES_BLOQUEADAS.some(s => normalizado === s || normalizado.startsWith(s + " ") && normalizado.length < s.length + 4);
+}
+
 /**
  * Normaliza nome: capitaliza cada palavra, remove espaços extras.
  */
@@ -289,12 +310,14 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
   // ── Estado: aguardando nome ────────────────────────────────────────────────
   if (!session || sessionState === "awaiting_name") {
-    // Textos muito curtos, URLs ou vazios não são aceitos como nome
+    // Textos muito curtos, URLs, saudações ou vazios não são aceitos como nome
     const isValidName =
       bodyText.length >= 5 &&
       bodyText.length <= 100 &&
       !bodyText.startsWith("http") &&
-      /[a-zA-ZÀ-ÿ]/.test(bodyText);
+      /[a-zA-ZÀ-ÿ]/.test(bodyText) &&
+      !isSaudacao(bodyText) &&
+      bodyText.trim().split(" ").length >= 2; // exige pelo menos nome e sobrenome
 
     if (!isValidName) {
       await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
