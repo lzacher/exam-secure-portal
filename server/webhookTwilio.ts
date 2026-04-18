@@ -173,7 +173,25 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
   const maxFileSize    = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
   const doctorName     = config?.doctorName ?? "Dr. Zacher";
-  const sessionState   = (session as any)?.sessionState ?? "awaiting_name";
+  // Determinar o estado efetivo da sessão:
+  // - Sessões legadas (state='named', sessionState=null/undefined) sem CPF → awaiting_cpf
+  // - Sessões legadas (state='named', sessionState=null/undefined) com CPF → ready
+  // - Sessões novas: usar sessionState salvo
+  const rawSessionState = (session as any)?.sessionState;
+  const hasCpf = !!(session as any)?.cpf;
+  const isLegacySession = session && (!rawSessionState || rawSessionState === "awaiting_name") && session.state === "named";
+  let sessionState: string;
+  if (!session) {
+    sessionState = "awaiting_name";
+  } else if (isLegacySession) {
+    sessionState = hasCpf ? "ready" : "awaiting_cpf";
+    // Migrar sessão legada para o novo estado no banco (em background)
+    setImmediate(async () => {
+      await upsertPatientSession(From, { sessionState: hasCpf ? "ready" : "awaiting_cpf" });
+    });
+  } else {
+    sessionState = rawSessionState ?? "awaiting_name";
+  }
   const patientName    = session?.patientName ?? null;
   const cpfAttempts    = (session as any)?.cpfAttempts ?? 0;
   const examsInSession = (session as any)?.examsInSession ?? 0;

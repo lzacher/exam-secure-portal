@@ -187,15 +187,26 @@ export async function getPatientSession(phone: string) {
 
 /**
  * Cria ou atualiza a sessão do paciente.
+ * Aceita todos os campos do agente v2: sessionState, cpf, cpfAttempts, examsInSession.
  */
-export async function upsertPatientSession(phone: string, data: { patientName?: string; state?: "new" | "named" }) {
+export async function upsertPatientSession(
+  phone: string,
+  data: Partial<{
+    patientName: string | null;
+    state: "new" | "named";
+    sessionState: string;
+    cpf: string | null;
+    cpfAttempts: number;
+    examsInSession: number;
+  }>
+) {
   const db = await getDb();
   if (!db) return;
   const existing = await getPatientSession(phone);
   if (existing) {
-    await db.update(patientSessions).set(data).where(eq(patientSessions.phone, phone));
+    await db.update(patientSessions).set(data as any).where(eq(patientSessions.phone, phone));
   } else {
-    await db.insert(patientSessions).values({ phone, ...data });
+    await db.insert(patientSessions).values({ phone, ...(data as any) });
   }
 }
 
