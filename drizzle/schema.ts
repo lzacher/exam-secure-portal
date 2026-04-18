@@ -177,6 +177,14 @@ export const patientSessions = mysqlTable("patient_sessions", {
   patientName: varchar("patientName", { length: 256 }),
   /** Estado da conversa: 'new' = aguardando nome, 'named' = nome coletado */
   state: mysqlEnum("state", ["new", "named"]).default("new").notNull(),
+  /** CPF do paciente (apenas dígitos, 11 chars) — agente v2 */
+  cpf: varchar("cpf", { length: 11 }),
+  /** Estado detalhado da máquina de estados — agente v2 */
+  sessionState: varchar("sessionState", { length: 32 }).default("awaiting_name"),
+  /** Contador de arquivos enviados na sessão atual — agente v2 */
+  examsInSession: int("examsInSession").default(0),
+  /** Número de tentativas de CPF inválido (máx 3) — agente v2 */
+  cpfAttempts: int("cpfAttempts").default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

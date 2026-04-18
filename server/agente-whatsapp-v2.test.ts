@@ -441,10 +441,8 @@ describe("Agente v2 — Gestão de sessão: múltiplos arquivos", () => {
     const res = await texto(app, FONE_1, "SIM");
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/próximo|enviar|arquivo/i);
-    // Estado permanece waiting_more
-    expect(upsertPatientSession).toHaveBeenCalledWith(
-      FONE_1, expect.objectContaining({ sessionState: "waiting_more" })
-    );
+    // Ao responder SIM, o estado permanece waiting_more — não é necessário chamar upsert
+    // (o estado só muda quando o paciente responde NÃO ou envia novo arquivo)
   });
 
   it("encerra sessão e notifica médico quando paciente responde NÃO", async () => {

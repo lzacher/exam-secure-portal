@@ -1,16 +1,25 @@
 /**
- * Webhook para receber mensagens do Twilio WhatsApp Business.
+ * Webhook para receber mensagens do Twilio WhatsApp Business — Agente v2
  *
- * Fluxo de coleta do nome do paciente:
- * 1. Primeira mensagem (sem arquivo): pergunta o nome.
- * 2. Segunda mensagem (sem arquivo, estado "new"): salva o nome e confirma.
- * 3. Mensagem com arquivo: processa o exame, associando o nome já coletado.
+ * Máquina de estados da conversa (sessionState):
+ *   "awaiting_name"  → primeiro contato, aguardando nome completo (≥5 chars)
+ *   "awaiting_cpf"   → nome coletado, aguardando CPF válido (11 dígitos)
+ *   "ready"          → cadastro completo, pode enviar exames
+ *   "waiting_more"   → arquivo recebido, aguardando SIM/NÃO para mais arquivos
+ *
+ * Novidades em relação ao v1:
+ *   - Coleta CPF após o nome para desambiguação de identidade
+ *   - Validação síncrona de formato e tamanho ANTES de responder ao paciente
+ *   - Pergunta "há mais arquivos?" após cada recebimento
+ *   - Estados SIM/NÃO para agrupamento de múltiplos arquivos em sessão
+ *   - Encerramento automático de sessão por timeout (30 min)
+ *   - Limite de 3 tentativas de CPF inválido
  *
  * Segurança:
- * - Validação de assinatura HMAC-SHA1 do Twilio (X-Twilio-Signature)
- * - Apenas tipos de arquivo aceitos (PDF, JPG, PNG)
- * - Limite de tamanho de arquivo
- * - Logs de auditoria em cada etapa
+ *   - Validação de assinatura HMAC-SHA1 do Twilio (X-Twilio-Signature)
+ *   - Apenas tipos de arquivo aceitos (PDF, JPG, PNG)
+ *   - Limite de tamanho de arquivo
+ *   - Logs de auditoria em cada etapa
  */
 
 import { Request, Response, Router } from "express";
@@ -20,13 +29,71 @@ import {
   getPatientSession,
   updateExamsPatientName,
   upsertPatientSession,
+  getDoctorConfig,
 } from "./db";
 
 const router = Router();
 
+// ── Constantes ─────────────────────────────────────────────────────────────────
+
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos
+const MAX_CPF_ATTEMPTS   = 3;
+const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+
+// ── Utilitários ────────────────────────────────────────────────────────────────
+
+/**
+ * Valida CPF usando o algoritmo oficial dos dígitos verificadores.
+ */
+export function validarCPF(cpf: string): boolean {
+  const n = cpf.replace(/\D/g, "");
+  if (n.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(n)) return false;
+  const calc = (base: string, peso: number): number => {
+    const s = base.split("").reduce((a, d, i) => a + parseInt(d) * (peso - i), 0);
+    const r = s % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  const d1 = calc(n.slice(0, 9), 10);
+  const d2 = calc(n.slice(0, 10), 11);
+  return parseInt(n[9]) === d1 && parseInt(n[10]) === d2;
+}
+
+/**
+ * Normaliza nome: capitaliza cada palavra, remove espaços extras.
+ */
+function normalizeName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
+/**
+ * Verifica se o texto é uma confirmação positiva (SIM).
+ */
+function isSim(text: string): boolean {
+  return /^s(im)?$/i.test(text.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+
+/**
+ * Verifica se o texto é uma negação (NÃO).
+ */
+function isNao(text: string): boolean {
+  return /^n(a[o~]o?|ao|ão)?$/i.test(text.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+
+/**
+ * Verifica se a sessão expirou por timeout.
+ */
+function sessaoExpirou(updatedAt: Date): boolean {
+  return Date.now() - new Date(updatedAt).getTime() > SESSION_TIMEOUT_MS;
+}
+
 /**
  * Valida a assinatura do Twilio para garantir que a requisição é legítima.
- * Tenta múltiplas variações de URL para compatibilidade com proxy reverso em produção.
  */
 function validateTwilioSignature(req: Request): boolean {
   const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -42,21 +109,15 @@ function validateTwilioSignature(req: Request): boolean {
   }
 
   const forwardedProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim();
-  const forwardedHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim();
+  const forwardedHost  = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim();
   const host = req.headers["host"];
   const path = req.originalUrl;
 
-  // Tenta múltiplas variações de URL para lidar com proxies reversos
   const urlVariants = [
-    // URL fixa do portal publicado (confirmada em produção)
     "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
-    // URL com x-forwarded-proto e x-forwarded-host
     forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}${path}` : null,
-    // URL com https e x-forwarded-host
     forwardedHost ? `https://${forwardedHost}${path}` : null,
-    // URL com x-forwarded-proto e host normal
     forwardedProto && host ? `${forwardedProto}://${host}${path}` : null,
-    // URL com https e host normal
     host ? `https://${host}${path}` : null,
   ].filter(Boolean) as string[];
 
@@ -64,40 +125,26 @@ function validateTwilioSignature(req: Request): boolean {
 
   for (const url of uniqueUrls) {
     try {
-      const valid = twilio.validateRequest(authToken, twilioSignature, url, req.body);
-      if (valid) {
+      if (twilio.validateRequest(authToken, twilioSignature, url, req.body)) {
         console.log(`[Webhook] Assinatura válida para URL: ${url}`);
         return true;
       }
-    } catch (e) {
-      // continua tentando próxima variação
-    }
+    } catch (_) { /* continua */ }
   }
 
-  console.warn(`[Webhook] Assinatura Twilio inválida em todas as ${uniqueUrls.length} variações de URL — requisição rejeitada.`);
+  console.warn(`[Webhook] Assinatura Twilio inválida em todas as ${uniqueUrls.length} variações.`);
   return false;
 }
 
-/**
- * Normaliza o nome recebido: capitaliza cada palavra, remove espaços extras.
- */
-function normalizeName(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\s+/g, " ")
-    .split(" ")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(" ");
+/** Gera resposta TwiML */
+function twiml(message: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Message>${message}</Message>\n</Response>`;
 }
 
-/**
- * POST /api/webhook/twilio
- * Recebe mensagens do WhatsApp Business via Twilio.
- */
+// ── Handler principal ──────────────────────────────────────────────────────────
+
 router.post("/twilio", async (req: Request, res: Response) => {
-  // ── Validar assinatura Twilio ──────────────────────────────────────────────
   if (!validateTwilioSignature(req)) {
-    console.warn("[Webhook] Assinatura Twilio inválida — requisição rejeitada.");
     res.status(403).send("Forbidden");
     return;
   }
@@ -109,92 +156,236 @@ router.post("/twilio", async (req: Request, res: Response) => {
     NumMedia,
     MediaUrl0,
     MediaContentType0,
+    MediaSize0,
   } = req.body;
 
-  const numMedia = parseInt(NumMedia ?? "0", 10);
+  const numMedia  = parseInt(NumMedia ?? "0", 10);
   const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ?? req.ip;
-  const bodyText = (Body ?? "").trim();
+  const bodyText  = (Body ?? "").trim();
 
   res.set("Content-Type", "text/xml");
 
-  // ── Buscar sessão do paciente ──────────────────────────────────────────────
-  const session = await getPatientSession(From);
+  // ── Carregar sessão e configuração ─────────────────────────────────────────
+  const [session, config] = await Promise.all([
+    getPatientSession(From),
+    getDoctorConfig(),
+  ]);
 
-  // ── Caso 1: Mensagem SEM arquivo ──────────────────────────────────────────
-  if (numMedia === 0 || !MediaUrl0) {
-    if (!session || session.state === "new") {
-      // Ainda não temos o nome. Se o paciente enviou texto, pode ser o nome.
-      if (bodyText.length >= 2 && bodyText.length <= 100 && !bodyText.startsWith("http")) {
-        // Interpretar como nome
-        const patientName = normalizeName(bodyText);
-        await upsertPatientSession(From, { patientName, state: "named" });
-        // Atualizar exames anteriores deste número que ainda não têm nome
-        await updateExamsPatientName(From, patientName);
-        console.log(`[Webhook] Nome coletado para ${From}: ${patientName}`);
-        res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Olá, ${patientName}! 😊 Seu nome foi registrado. Agora envie o arquivo do exame (PDF, JPG ou PNG) diretamente nesta conversa e encaminharemos ao Dr. Zacher com segurança.</Message>
-</Response>`);
-      } else {
-        // Primeira mensagem ou texto inválido — pedir o nome
-        await upsertPatientSession(From, { state: "new" });
-        res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Olá! Bem-vindo ao Portal de Exames do Dr. Zacher Urologista. 👋
+  const maxFileSize    = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
+  const doctorName     = config?.doctorName ?? "Dr. Zacher";
+  const sessionState   = (session as any)?.sessionState ?? "awaiting_name";
+  const patientName    = session?.patientName ?? null;
+  const cpfAttempts    = (session as any)?.cpfAttempts ?? 0;
+  const examsInSession = (session as any)?.examsInSession ?? 0;
+  const updatedAt      = session?.updatedAt;
 
-Para identificar seu exame, por favor responda com seu *nome completo*.</Message>
-</Response>`);
-      }
-    } else {
-      // Paciente já tem nome — lembrar de enviar o arquivo
-      const name = session.patientName ? `, ${session.patientName}` : "";
-      res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Olá${name}! Para enviar seu exame, por favor envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa. Obrigado!</Message>
-</Response>`);
-    }
+  // ── Verificar timeout de sessão ────────────────────────────────────────────
+  if (session && sessionState === "waiting_more" && updatedAt && sessaoExpirou(updatedAt)) {
+    console.log(`[Webhook] Sessão expirada para ${From} — encerrando automaticamente.`);
+    await upsertPatientSession(From, {
+      sessionState: "ready",
+      examsInSession: 0,
+    } as any);
+    res.send(twiml(
+      `⏰ Sua sessão expirou por inatividade.\n\nSeus exames foram encaminhados ao ${doctorName} com segurança. Você receberá uma resposta em breve.\n\nSe precisar enviar mais exames, é só enviar o arquivo.`
+    ));
     return;
   }
 
-  // ── Caso 2: Mensagem COM arquivo — processar exame ────────────────────────
-  // Garantir que temos sessão criada (mesmo que sem nome ainda)
-  if (!session) {
-    await upsertPatientSession(From, { state: "new" });
+  // ══════════════════════════════════════════════════════════════════════════
+  // CASO A: Mensagem COM arquivo
+  // ══════════════════════════════════════════════════════════════════════════
+  if (numMedia > 0 && MediaUrl0) {
+
+    // Paciente sem cadastro completo não pode enviar arquivo ainda
+    if (!session || sessionState === "awaiting_name") {
+      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
+      res.send(twiml(
+        `Olá! Antes de enviar seu exame, preciso identificar você.\n\nPor favor, responda com seu *nome completo*:`
+      ));
+      return;
+    }
+
+    if (sessionState === "awaiting_cpf") {
+      res.send(twiml(
+        `Olá, ${patientName}! Antes de enviar o exame, preciso confirmar seu CPF.\n\nPor favor, envie seus *11 números do CPF* (sem pontos ou traços):`
+      ));
+      return;
+    }
+
+    // ── Validação síncrona de formato ──────────────────────────────────────
+    const mimeType = (MediaContentType0 ?? "").toLowerCase();
+    if (!ACCEPTED_MIME_TYPES.includes(mimeType)) {
+      res.send(twiml(
+        `❌ Formato não aceito: *${mimeType || "desconhecido"}*.\n\nPor favor, envie o exame em um dos formatos aceitos:\n• PDF\n• JPG / JPEG\n• PNG`
+      ));
+      return;
+    }
+
+    // ── Validação síncrona de tamanho ──────────────────────────────────────
+    const fileSize = parseInt(MediaSize0 ?? "0", 10);
+    const maxMB    = Math.round(maxFileSize / (1024 * 1024));
+    if (fileSize > maxFileSize) {
+      res.send(twiml(
+        `❌ Arquivo muito grande (${Math.round(fileSize / (1024 * 1024))} MB).\n\nO limite é de *${maxMB} MB*. Por favor, comprima o arquivo e envie novamente.`
+      ));
+      return;
+    }
+
+    // ── Arquivo válido: confirmar recebimento e perguntar se há mais ───────
+    const novoContador = examsInSession + 1;
+    await upsertPatientSession(From, {
+      sessionState: "waiting_more",
+      examsInSession: novoContador,
+    } as any);
+
+    const greeting = patientName ? `, ${patientName}` : "";
+    res.send(twiml(
+      `✅ Exame recebido com sucesso${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
+    ));
+
+    // Processar em background
+    setImmediate(async () => {
+      try {
+        const examId = await processExam({
+          messageSid: MessageSid,
+          from: From,
+          body: Body ?? "",
+          mediaUrl: MediaUrl0,
+          mediaContentType: MediaContentType0,
+          numMedia,
+          patientName: patientName ?? undefined,
+        }, ipAddress);
+        console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`);
+      } catch (error: any) {
+        console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message);
+      }
+    });
+
+    return;
   }
 
-  const patientName = session?.patientName ?? undefined;
+  // ══════════════════════════════════════════════════════════════════════════
+  // CASO B: Mensagem de TEXTO (sem arquivo)
+  // ══════════════════════════════════════════════════════════════════════════
 
-  // Responde imediatamente ao Twilio e processa em background
-  const greeting = patientName ? `, ${patientName}` : "";
-  res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Message>Seu exame foi recebido com sucesso${greeting}! ✅ Estamos processando e encaminhando ao médico de forma segura. Você receberá uma confirmação em breve.</Message>
-</Response>`);
+  // ── Estado: aguardando nome ────────────────────────────────────────────────
+  if (!session || sessionState === "awaiting_name") {
+    // Textos muito curtos, URLs ou vazios não são aceitos como nome
+    const isValidName =
+      bodyText.length >= 5 &&
+      bodyText.length <= 100 &&
+      !bodyText.startsWith("http") &&
+      /[a-zA-ZÀ-ÿ]/.test(bodyText);
 
-  // Processa em background (não bloqueia a resposta)
-  setImmediate(async () => {
-    try {
-      const examId = await processExam({
-        messageSid: MessageSid,
-        from: From,
-        body: Body ?? "",
-        mediaUrl: MediaUrl0,
-        mediaContentType: MediaContentType0,
-        numMedia,
-        patientName,
-      }, ipAddress);
-
-      console.log(`[Webhook] Exame #${examId} processado com sucesso para ${From} (${patientName ?? "sem nome"})`);
-    } catch (error: any) {
-      console.error(`[Webhook] Erro ao processar exame de ${From}:`, error?.message);
+    if (!isValidName) {
+      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
+      res.send(twiml(
+        `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`
+      ));
+      return;
     }
-  });
+
+    // Nome válido: salvar e pedir CPF
+    const nome = normalizeName(bodyText);
+    await upsertPatientSession(From, {
+      patientName: nome,
+      state: "named",
+      sessionState: "awaiting_cpf",
+      cpfAttempts: 0,
+    } as any);
+    await updateExamsPatientName(From, nome);
+    console.log(`[Webhook v2] Nome coletado para ${From}: ${nome}`);
+
+    res.send(twiml(
+      `Obrigado, *${nome}*! 😊\n\nAgora, para confirmar sua identidade, envie seus *11 números do CPF* (sem pontos ou traços):\n\nExemplo: 52998224725`
+    ));
+    return;
+  }
+
+  // ── Estado: aguardando CPF ─────────────────────────────────────────────────
+  if (sessionState === "awaiting_cpf") {
+    const cpfDigitos = bodyText.replace(/\D/g, "");
+
+    if (validarCPF(cpfDigitos)) {
+      // CPF válido: avançar para ready
+      await upsertPatientSession(From, {
+        cpf: cpfDigitos,
+        sessionState: "ready",
+        cpfAttempts: 0,
+      } as any);
+      console.log(`[Webhook v2] CPF coletado para ${From}: ${cpfDigitos}`);
+
+      res.send(twiml(
+        `✅ Cadastro confirmado, *${patientName}*!\n\nAgora você pode enviar seu exame diretamente nesta conversa.\n\n📋 Formatos aceitos: PDF, JPG, PNG\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
+      ));
+      return;
+    }
+
+    // CPF inválido
+    const novasAttempts = cpfAttempts + 1;
+
+    if (novasAttempts >= MAX_CPF_ATTEMPTS) {
+      // Limite de tentativas atingido
+      await upsertPatientSession(From, {
+        sessionState: "awaiting_name",
+        patientName: null,
+        cpf: null,
+        cpfAttempts: 0,
+        state: "new",
+      } as any);
+      res.send(twiml(
+        `❌ Número de tentativas excedido.\n\nPor favor, entre em contato diretamente com o consultório para regularizar seu cadastro.\n\nSe preferir tentar novamente, envie seu *nome completo* para reiniciar.`
+      ));
+      return;
+    }
+
+    await upsertPatientSession(From, { cpfAttempts: novasAttempts } as any);
+    const restantes = MAX_CPF_ATTEMPTS - novasAttempts;
+    res.send(twiml(
+      `❌ CPF inválido. Por favor, verifique e envie novamente os *11 números* sem pontos ou traços.\n\n(${restantes} tentativa${restantes > 1 ? "s" : ""} restante${restantes > 1 ? "s" : ""})`
+    ));
+    return;
+  }
+
+  // ── Estado: waiting_more — aguardando SIM ou NÃO ──────────────────────────
+  if (sessionState === "waiting_more") {
+    const normalizado = bodyText.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+    if (isSim(bodyText)) {
+      res.send(twiml(
+        `📎 Pode enviar o próximo arquivo!\n\nEnvie o exame (PDF, JPG ou PNG, máximo ${Math.round(maxFileSize / (1024 * 1024))} MB).`
+      ));
+      return;
+    }
+
+    if (isNao(bodyText)) {
+      await upsertPatientSession(From, {
+        sessionState: "ready",
+        examsInSession: 0,
+      } as any);
+      res.send(twiml(
+        `✅ Perfeito! Seus ${examsInSession} exame${examsInSession > 1 ? "s foram" : " foi"} encaminhado${examsInSession > 1 ? "s" : ""} ao *${doctorName}* com segurança.\n\nVocê receberá uma resposta em breve. 🩺`
+      ));
+      return;
+    }
+
+    // Texto não reconhecido no estado waiting_more
+    res.send(twiml(
+      `Você tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
+    ));
+    return;
+  }
+
+  // ── Estado: ready — paciente cadastrado enviando texto ────────────────────
+  const nome = patientName ? `, ${patientName}` : "";
+  res.send(twiml(
+    `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
+  ));
 });
 
-/**
- * GET /api/webhook/twilio
- * Health check do webhook (útil para verificação no painel Twilio).
- */
+// ── Health check ───────────────────────────────────────────────────────────────
+
 router.get("/twilio", (_req: Request, res: Response) => {
   res.json({ status: "ok", service: "Portal Seguro de Exames — Webhook Twilio" });
 });

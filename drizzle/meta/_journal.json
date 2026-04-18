@@ -43,6 +43,13 @@
       "when": 1776544118651,
       "tag": "0005_fancy_genesis",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1776547218184,
+      "tag": "0006_thankful_the_initiative",
+      "breakpoints": true
     }
   ]
 }
