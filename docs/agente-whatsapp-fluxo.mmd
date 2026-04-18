@@ -1,0 +1,57 @@
+flowchart TD
+    A([📱 Paciente envia mensagem\nno WhatsApp\n+55 51 9964-6586]) --> B{É o primeiro\ncontato deste número?}
+
+    B -- Sim --> C["🤖 Bot: 'Olá! Bem-vindo ao canal seguro\ndo consultório do Dr. Leonardo Zacher.\n\nPor favor, me informe seu nome\ncompleto para prosseguir.'"]
+    C --> D[/Paciente digita o nome/]
+    D --> E["🤖 Bot: 'Obrigado, [Nome]!\n\nAgora você pode enviar seu exame.\nFormatos aceitos: PDF, JPG ou PNG\nTamanho máximo: 10 MB'"]
+    E --> F
+
+    B -- Não, já tem cadastro --> F{Que tipo de\nmensagem chegou?}
+
+    F -- Texto simples\nsem arquivo --> G["🤖 Bot: 'Olá, [Nome]!\n\nPara enviar um exame, anexe\no arquivo PDF, JPG ou PNG\ndiretamente nesta conversa.'"]
+    G --> A
+
+    F -- Arquivo\nanexado --> H{Formato e tamanho\nsão válidos?\nPDF/JPG/PNG ≤ 10MB}
+
+    H -- Não: formato inválido --> I["🤖 Bot: '⚠️ Formato não aceito.\nEnvie apenas PDF, JPG ou PNG.'"]
+    I --> A
+
+    H -- Não: arquivo muito grande --> J["🤖 Bot: '⚠️ Arquivo muito grande.\nO limite é 10 MB.\nComprima o arquivo e tente novamente.'"]
+    J --> A
+
+    H -- Sim, válido --> K[🔐 Criptografar arquivo\nAES-256-GCM e salvar no S3]
+    K --> L[📝 Registrar exame\nno banco de dados]
+    L --> M["🤖 Bot: '✅ Exame recebido com segurança!\n\nO Dr. Leonardo irá analisá-lo\ne retornará em breve.\n\nVocê tem mais algum arquivo\npara enviar?\n\nResponda SIM ou NÃO'"]
+    M --> N{Sessão aguardando\nresposta do paciente}
+
+    N -- Paciente responde SIM --> O["🤖 Bot: 'Pode enviar o próximo arquivo.'"]
+    O --> A
+
+    N -- Paciente envia\nnovo arquivo\nsem responder --> P[Processar novo arquivo\ncomo parte da mesma sessão]
+    P --> K
+
+    N -- Paciente responde NÃO --> Q["🤖 Bot: '✅ Perfeito! Seus [N] exame(s)\nforam recebidos e encaminhados\ncom segurança ao Dr. Leonardo.\n\nAguarde o retorno pelo WhatsApp. 🩺'"]
+    Q --> R[Encerrar sessão\ne notificar médico]
+
+    N -- ⏱️ Timeout 30 min\nsem resposta --> S[Encerrar sessão\nautomaticamente]
+    S --> R
+
+    R --> T[📧 E-mail ao médico\ncom todos os arquivos\nda sessão agrupados]
+    T --> U[🔔 Notificação push\nno Dashboard]
+    U --> V([✅ Médico analisa\nno Portal Seguro])
+
+    V --> W[Médico digita resposta\nno Dashboard e clica\nem Responder Paciente]
+    W --> X["🤖 Bot envia ao paciente:\n'[Nome], o Dr. Leonardo\nanalisou seu exame:\n\n[Texto da resposta]'"]
+    X --> Y([📱 Paciente recebe\nresposta no WhatsApp])
+
+    style A fill:#25D366,color:#fff,stroke:#128C7E
+    style Y fill:#25D366,color:#fff,stroke:#128C7E
+    style V fill:#1a56db,color:#fff,stroke:#1e40af
+    style K fill:#7c3aed,color:#fff,stroke:#5b21b6
+    style L fill:#7c3aed,color:#fff,stroke:#5b21b6
+    style R fill:#0891b2,color:#fff,stroke:#0e7490
+    style T fill:#0891b2,color:#fff,stroke:#0e7490
+    style U fill:#0891b2,color:#fff,stroke:#0e7490
+    style I fill:#dc2626,color:#fff,stroke:#b91c1c
+    style J fill:#dc2626,color:#fff,stroke:#b91c1c
+    style S fill:#d97706,color:#fff,stroke:#b45309
