@@ -66,6 +66,10 @@ export const exams = mysqlTable("exams", {
   messageBody: text("messageBody"),
   /** Texto da resposta enviada ao paciente pelo médico */
   replyText: text("replyText"),
+  /** Data/hora da deleção do arquivo S3 (deleção híbrida pós-conclusão) */
+  deletedAt: timestamp("deletedAt"),
+  /** Motivo da deleção: 'manual' | 'auto_cleanup' */
+  deleteReason: varchar("deleteReason", { length: 32 }),
   /** Data/hora da resposta ao paciente */
   repliedAt: timestamp("repliedAt"),
   /** Indica se a resposta foi enviada ao paciente (1 = sim) */
@@ -113,6 +117,10 @@ export const doctorConfigs = mysqlTable("doctor_configs", {
   pushNotificationsEnabled: int("pushNotificationsEnabled").default(1),
   /** Enviar arquivo em anexo no email (0 = apenas notificação leve, 1 = com anexo) */
   emailAttachmentEnabled: int("emailAttachmentEnabled").default(1),
+  /** Enviar e-mail de notificação ao receber exame (0 = desativado, 1 = ativado) */
+  emailNotificationEnabled: int("emailNotificationEnabled").default(1),
+  /** Prazo em dias para deleção automática de exames concluídos (0 = desativado) */
+  autoDeleteDays: int("autoDeleteDays").default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

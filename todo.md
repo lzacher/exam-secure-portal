@@ -59,3 +59,50 @@
 - [x] Criar ROADMAP_v1.3.0.md — cronograma de implementação das 11 funcionalidades propostas em 4 sprints quinzenais
 - [x] Criar GUIA_WHATSAPP_BUSINESS_TWILIO.md — passo a passo completo para registrar +5551999646586 como WhatsApp Business Sender no Twilio (6 partes, checklist de conclusão)
 - [x] Corrigir erro 403 Forbidden no webhook Twilio — TWILIO_ACCOUNT_SID e TWILIO_AUTH_TOKEN atualizados com credenciais Live corretas (27/02/2026)
+
+## Sprint 1 — v1.3.0 (E-mail Aprimorado, Toggle e Deleção Híbrida)
+
+- [x] Schema: adicionar `emailNotificationEnabled` em `doctor_configs`
+- [x] Schema: adicionar `deletedAt` e `deleteReason` em `exams`
+- [x] Migração: executar `pnpm db:push`
+- [x] db.ts: adicionar `countExamsByPhone(phone)`
+- [x] db.ts: adicionar `deleteExamFile(examId)` (deleta S3, limpa campos, registra `deletedAt`)
+- [x] db.ts: atualizar `getDoctorConfig` para incluir `emailNotificationEnabled`
+- [x] server/cron.ts: cron job diário 03:00 para deleção automática de exames concluídos
+- [x] examService.ts: e-mail enriquecido com link direto e histórico do paciente
+- [x] examService.ts: respeitar toggle `emailNotificationEnabled` antes de enviar e-mail
+- [x] examService.ts: nova função `sendReplyConfirmationEmail()`
+- [x] routers.ts: procedimento `exams.deleteFile(id)`
+- [x] routers.ts: procedimento `exams.runCleanup()`
+- [x] routers.ts: `exams.replyToPatient` chama `sendReplyConfirmationEmail` após resposta
+- [x] routers.ts: `config.update` aceita e salva `emailNotificationEnabled`
+- [x] Settings.tsx: toggle "Notificação por e-mail ao receber exame" (on/off)
+- [x] Settings.tsx: toggle "Enviar arquivo em anexo no e-mail" (on/off, já existente — revisado)
+- [x] Settings.tsx: configuração de prazo de deleção automática (1–30 dias)
+- [x] Exams.tsx: botão "Remover Arquivo" no modal (visível quando clinicalStatus = completed)
+- [x] Exams.tsx: indicador visual "Arquivo removido em [data]" para exames deletados
+- [x] PLANO_EVOLUCAO_v1.3.0.md: atualizado com toggle de e-mail e escopo revisado
+- [ ] Testes: cobrir deleteExamFile, toggle de e-mail e sendReplyConfirmationEmail
+
+## Sprint 2 — v1.3.0 (Visão por Paciente)
+
+- [ ] db.ts: `listPatients(limit, offset)` com query agregada
+- [ ] db.ts: `countPatients()`
+- [ ] db.ts: `listExamsByPhone(phone, limit, offset)`
+- [ ] routers.ts: router `patients` com `list` e `getHistory`
+- [ ] Patients.tsx: nova página com lista de pacientes e busca
+- [ ] PatientHistory.tsx: nova página de histórico por paciente
+- [ ] App.tsx: registrar rotas `/patients` e `/patients/:phone`
+- [ ] DashboardLayout.tsx: adicionar item "Pacientes" no menu lateral
+
+## Sprint 3 — v1.3.0 (Produtividade)
+
+- [ ] Schema: nova tabela `reply_templates`
+- [ ] Migração: executar `pnpm db:push`
+- [ ] routers.ts: filtros em `exams.list` (search, clinicalStatus, dateFrom, dateTo, mimeType)
+- [ ] db.ts: query dinâmica com WHERE condicional
+- [ ] Exams.tsx: barra de filtros persistente
+- [ ] routers.ts: CRUD `templates.*`
+- [ ] db.ts: helpers de templates
+- [ ] Exams.tsx: dropdown de templates na aba de resposta
+- [ ] Settings.tsx: seção de gerenciamento de templates

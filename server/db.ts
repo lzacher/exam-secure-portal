@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
@@ -206,4 +206,82 @@ export async function updateExamsPatientName(phone: string, patientName: string)
   const db = await getDb();
   if (!db) return;
   await db.update(exams).set({ patientName }).where(eq(exams.patientPhone, phone));
+}
+
+/**
+ * Conta o total de exames de um paciente pelo telefone.
+ */
+export async function countExamsByPhone(phone: string): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const result = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(exams)
+    .where(eq(exams.patientPhone, phone));
+  return Number(result[0]?.count ?? 0);
+}
+
+/**
+ * Executa a deleção híbrida de um exame:
+ * - Remove o arquivo do S3
+ * - Limpa os campos de criptografia e s3Key no banco
+ * - Registra deletedAt e deleteReason
+ * Os metadados de auditoria (nome, telefone, status, resposta) são preservados.
+ */
+export async function deleteExamFile(
+  examId: number,
+  reason: "manual" | "auto_cleanup",
+  performedBy?: string
+): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+
+  const exam = await getExamById(examId);
+  if (!exam) throw new Error("Exame não encontrado");
+  if (!exam.s3Key) return; // arquivo já deletado
+
+  // Deletar do S3
+  try {
+    const { storageDelete } = await import("./storage");
+    await storageDelete(exam.s3Key);
+  } catch (err) {
+    console.warn(`[deleteExamFile] Falha ao deletar S3 key ${exam.s3Key}:`, err);
+  }
+
+  // Limpar campos sensíveis no banco
+  await db.update(exams).set({
+    s3Key: null,
+    encryptionIv: null,
+    encryptionTag: null,
+    deletedAt: new Date(),
+    deleteReason: reason,
+  } as any).where(eq(exams.id, examId));
+
+  await createAuditLog({
+    examId,
+    action: "exam_status_changed" as any,
+    description: `Arquivo do exame removido (${reason}). Metadados de auditoria preservados.`,
+    performedBy,
+  });
+}
+
+/**
+ * Lista exames concluídos com arquivo ainda disponível e mais antigos que N dias.
+ * Usado pelo cron de limpeza automática.
+ */
+export async function listExamsForCleanup(olderThanDays: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - olderThanDays);
+  return db
+    .select({ id: exams.id })
+    .from(exams)
+    .where(
+      and(
+        eq(exams.clinicalStatus, "completed"),
+        isNull(exams.deletedAt),
+        lt(exams.updatedAt, cutoff)
+      )
+    );
 }

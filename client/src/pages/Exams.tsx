@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Reply,
   Send,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -98,6 +99,15 @@ export default function Exams() {
       refetch();
     },
     onError: (err) => toast.error(`Erro ao enviar resposta: ${err.message}`),
+  });
+
+  const deleteFileMutation = trpc.exams.deleteFile.useMutation({
+    onSuccess: () => {
+      toast.success("Arquivo removido. Metadados de auditoria preservados.");
+      utils.exams.getById.invalidate({ id: selectedId! });
+      refetch();
+    },
+    onError: (err) => toast.error(`Erro ao remover arquivo: ${err.message}`),
   });
 
   const clinicalStatusMutation = trpc.exams.updateClinicalStatus.useMutation({
@@ -449,11 +459,24 @@ export default function Exams() {
                   </div>
                 )}
 
+{/* Indicador de arquivo removido */}
+                {!(detail as any).s3Key && (detail as any).deletedAt && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center gap-2">
+                    <Trash2 className="h-4 w-4 text-slate-400 shrink-0" />
+                    <div>
+                      <p className="text-xs font-medium text-slate-600">Arquivo removido</p>
+                      <p className="text-xs text-slate-500">
+                        Removido em {new Date((detail as any).deletedAt).toLocaleString("pt-BR")} · Metadados preservados para auditoria
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex gap-2 pt-2">
                   <Button
                     className="flex-1"
                     variant="outline"
-                    disabled={resendMutation.isPending}
+                    disabled={resendMutation.isPending || !(detail as any).s3Key}
                     onClick={() => resendMutation.mutate({ id: detail.id })}
                   >
                     <Send className="h-4 w-4 mr-2" />
@@ -461,6 +484,21 @@ export default function Exams() {
                       ? "Reenviando..."
                       : "Reenviar por Email (com anexo)"}
                   </Button>
+                  {(detail as any).clinicalStatus === "completed" && (detail as any).s3Key && (
+                    <Button
+                      variant="outline"
+                      className="gap-1.5 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                      disabled={deleteFileMutation.isPending}
+                      onClick={() => {
+                        if (confirm("Remover o arquivo deste exame? Os metadados de auditoria serão preservados.")) {
+                          deleteFileMutation.mutate({ id: detail.id });
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      {deleteFileMutation.isPending ? "Removendo..." : "Remover Arquivo"}
+                    </Button>
+                  )}
                 </div>
               </TabsContent>
 

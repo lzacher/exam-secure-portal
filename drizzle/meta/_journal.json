@@ -36,6 +36,13 @@
       "when": 1772646118868,
       "tag": "0004_old_thunderball",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1776544118651,
+      "tag": "0005_fancy_genesis",
+      "breakpoints": true
     }
   ]
 }

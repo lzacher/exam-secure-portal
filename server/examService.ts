@@ -7,7 +7,7 @@
  * 3. Valida tipo MIME e tamanho
  * 4. Criptografa com AES-256-GCM
  * 5. Faz upload do arquivo criptografado para S3
- * 6. Envia email ao médico (com ou sem anexo, conforme configuração)
+ * 6. Envia email ao médico (se emailNotificationEnabled = 1)
  * 7. Registra logs de auditoria em cada etapa
  */
 
@@ -21,6 +21,7 @@ import {
   updateExam,
   getDoctorConfig,
   createAuditLog,
+  countExamsByPhone,
 } from "./db";
 
 const ACCEPTED_MIME_TYPES = [
@@ -31,6 +32,9 @@ const ACCEPTED_MIME_TYPES = [
 ];
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+// URL base do portal (usada nos links dos e-mails)
+const PORTAL_URL = process.env.PORTAL_URL ?? "https://examportal-ze9lozzd.manus.space";
 
 export interface TwilioMediaPayload {
   messageSid: string;
@@ -126,39 +130,54 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     }
 
     const patientName = nameFromSession ?? extractPatientName(body) ?? from;
+    const emailEnabled = config.emailNotificationEnabled !== 0;
 
-    // Decide se envia com anexo ou apenas notificação leve
-    const withAttachment = config.emailAttachmentEnabled !== 0;
+    if (emailEnabled) {
+      const withAttachment = config.emailAttachmentEnabled !== 0;
+      const previousExams = await countExamsByPhone(from);
+      // previousExams inclui o atual, então exames anteriores = total - 1
+      const previousCount = Math.max(0, previousExams - 1);
 
-    await sendExamEmail({
-      examId,
-      doctorEmail: config.doctorEmail,
-      doctorName: config.doctorName,
-      fromEmail: config.fromEmail,
-      fromName: config.fromName,
-      patientPhone: from,
-      patientName,
-      fileBuffer: withAttachment ? fileBuffer : undefined,
-      mimeType: mediaContentType,
-      filename: generateFilename(mediaContentType),
-      withAttachment,
-    });
+      await sendExamEmail({
+        examId,
+        doctorEmail: config.doctorEmail,
+        doctorName: config.doctorName,
+        fromEmail: config.fromEmail,
+        fromName: config.fromName,
+        patientPhone: from,
+        patientName,
+        fileBuffer: withAttachment ? fileBuffer : undefined,
+        mimeType: mediaContentType,
+        filename: generateFilename(mediaContentType),
+        withAttachment,
+        previousExamsCount: previousCount,
+      });
 
-    await updateExam(examId, {
-      status: "sent",
-      sentToEmail: config.doctorEmail,
-      sentAt: new Date(),
-    });
+      await updateExam(examId, {
+        status: "sent",
+        sentToEmail: config.doctorEmail,
+        sentAt: new Date(),
+      });
 
-    await createAuditLog({
-      examId,
-      action: "exam_sent_email",
-      description: withAttachment
-        ? `Exame enviado por email (com anexo) para ${config.doctorEmail}`
-        : `Notificação de novo exame enviada por email para ${config.doctorEmail} (sem anexo — visualização pelo Dashboard)`,
-      ipAddress,
-      metadata: JSON.stringify({ doctorEmail: config.doctorEmail, withAttachment }),
-    });
+      await createAuditLog({
+        examId,
+        action: "exam_sent_email",
+        description: withAttachment
+          ? `Exame enviado por email (com anexo) para ${config.doctorEmail}`
+          : `Notificação de novo exame enviada por email para ${config.doctorEmail} (sem anexo — visualização pelo Dashboard)`,
+        ipAddress,
+        metadata: JSON.stringify({ doctorEmail: config.doctorEmail, withAttachment }),
+      });
+    } else {
+      // E-mail desativado — apenas atualiza status
+      await updateExam(examId, { status: "sent" });
+      await createAuditLog({
+        examId,
+        action: "exam_sent_email",
+        description: `Notificação por e-mail desativada nas configurações. Exame disponível no Dashboard.`,
+        ipAddress,
+      });
+    }
 
     // ── 8. Notificação push ao médico ─────────────────────────────────────────
     if (config.pushNotificationsEnabled) {
@@ -222,6 +241,7 @@ interface SendExamEmailParams {
   mimeType: string;
   filename: string;
   withAttachment: boolean;
+  previousExamsCount?: number;
 }
 
 async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
@@ -242,13 +262,14 @@ async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
     from: `${params.fromName} <${params.fromEmail}>`,
     to: [params.doctorEmail],
     subject: `[Exame] Novo exame de ${params.patientName} — ${new Date().toLocaleDateString("pt-BR")}`,
-    html: buildEmailHtml({
+    html: buildExamNotificationHtml({
       doctorName: params.doctorName,
       patientName: params.patientName,
       patientPhone: params.patientPhone,
       receivedAt,
       examId: params.examId,
       withAttachment: params.withAttachment,
+      previousExamsCount: params.previousExamsCount ?? 0,
     }),
   };
 
@@ -268,17 +289,108 @@ async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
   }
 }
 
-function buildEmailHtml(params: {
+/**
+ * Envia e-mail de confirmação ao médico após responder ao paciente.
+ */
+export async function sendReplyConfirmationEmail(params: {
+  examId: number;
+  doctorEmail: string;
+  doctorName: string;
+  fromEmail: string;
+  fromName: string;
+  patientName: string;
+  patientPhone: string;
+  replyText: string;
+}): Promise<void> {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  if (!resendApiKey) return; // silencioso se não configurado
+
+  const resend = new Resend(resendApiKey);
+
+  const repliedAt = new Date().toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "full",
+    timeStyle: "short",
+  });
+
+  const examUrl = `${PORTAL_URL}/dashboard`;
+
+  const html = `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="font-family: Arial, sans-serif; background: #f5f7fa; margin: 0; padding: 20px;">
+  <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+    <div style="background: #065f46; padding: 24px; text-align: center;">
+      <h1 style="color: #fff; margin: 0; font-size: 20px;">✓ Resposta Enviada ao Paciente</h1>
+      <p style="color: #a7f3d0; margin: 4px 0 0; font-size: 13px;">Portal Seguro de Exames</p>
+    </div>
+    <div style="padding: 28px;">
+      <p style="color: #374151; font-size: 15px;">Dr(a). <strong>${params.doctorName}</strong>,</p>
+      <p style="color: #374151; font-size: 15px;">Sua resposta ao paciente foi enviada com sucesso via WhatsApp.</p>
+      <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
+        <tr style="background: #f0fdf4;">
+          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600; width: 40%;">Paciente</td>
+          <td style="padding: 10px 14px; color: #111827;">${params.patientName}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Telefone</td>
+          <td style="padding: 10px 14px; color: #111827;">${params.patientPhone}</td>
+        </tr>
+        <tr style="background: #f0fdf4;">
+          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Respondido em</td>
+          <td style="padding: 10px 14px; color: #111827;">${repliedAt}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">ID do Exame</td>
+          <td style="padding: 10px 14px; color: #111827;">#${params.examId}</td>
+        </tr>
+      </table>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; margin: 16px 0;">
+        <p style="margin: 0 0 8px; color: #6b7280; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Texto da resposta enviada</p>
+        <p style="margin: 0; color: #1e293b; font-size: 14px; line-height: 1.6;">${params.replyText.replace(/\n/g, "<br>")}</p>
+      </div>
+      <div style="text-align: center; margin-top: 24px;">
+        <a href="${examUrl}" style="display: inline-block; background: #1e40af; color: #fff; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;">Abrir Dashboard</a>
+      </div>
+    </div>
+    <div style="background: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #e5e7eb;">
+      <p style="margin: 0; color: #9ca3af; font-size: 12px;">Portal Seguro de Exames — Transmissão protegida por AES-256-GCM</p>
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+  const { error } = await resend.emails.send({
+    from: `${params.fromName} <${params.fromEmail}>`,
+    to: [params.doctorEmail],
+    subject: `[Confirmação] Resposta enviada a ${params.patientName} — Exame #${params.examId}`,
+    html,
+  });
+
+  if (error) {
+    console.warn(`[ExamService] Falha ao enviar e-mail de confirmação: ${error.message}`);
+  }
+}
+
+function buildExamNotificationHtml(params: {
   doctorName: string;
   patientName: string;
   patientPhone: string;
   receivedAt: string;
   examId: number;
   withAttachment: boolean;
+  previousExamsCount: number;
 }): string {
+  const examUrl = `${PORTAL_URL}/dashboard`;
+
   const actionText = params.withAttachment
-    ? "Um novo exame foi recebido via WhatsApp e está disponível em anexo."
-    : `Um novo exame foi recebido via WhatsApp e está disponível no <strong>Dashboard do Portal</strong> para visualização. <a href="#" style="color:#1e40af;">Acesse o Dashboard</a> para ver o arquivo e responder ao paciente.`;
+    ? "Um novo exame foi recebido via WhatsApp e está disponível em anexo neste e-mail."
+    : `Um novo exame foi recebido via WhatsApp. Clique no botão abaixo para visualizá-lo no Dashboard.`;
+
+  const historyNote = params.previousExamsCount > 0
+    ? `<p style="color: #6b7280; font-size: 13px; margin: 0 0 16px;">Este paciente já enviou <strong>${params.previousExamsCount}</strong> exame(s) anteriormente.</p>`
+    : "";
 
   return `
 <!DOCTYPE html>
@@ -293,6 +405,7 @@ function buildEmailHtml(params: {
     <div style="padding: 28px;">
       <p style="color: #374151; font-size: 15px;">Dr(a). <strong>${params.doctorName}</strong>,</p>
       <p style="color: #374151; font-size: 15px;">${actionText}</p>
+      ${historyNote}
       <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
         <tr style="background: #f0f9ff;">
           <td style="padding: 10px 14px; color: #6b7280; font-weight: 600; width: 40%;">Paciente</td>
@@ -311,6 +424,9 @@ function buildEmailHtml(params: {
           <td style="padding: 10px 14px; color: #111827;">#${params.examId}</td>
         </tr>
       </table>
+      <div style="text-align: center; margin: 24px 0;">
+        <a href="${examUrl}" style="display: inline-block; background: #1e40af; color: #fff; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;">Abrir Dashboard</a>
+      </div>
       <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 4px; margin-top: 16px;">
         <p style="margin: 0; color: #92400e; font-size: 13px;">
           <strong>Aviso de Segurança (LGPD):</strong> Dados de saúde protegidos pela Lei Geral de Proteção de Dados (Lei 13.709/2018). Trate com sigilo médico.
@@ -322,13 +438,11 @@ function buildEmailHtml(params: {
     </div>
   </div>
 </body>
-</html>
-  `.trim();
+</html>`.trim();
 }
 
 function extractPatientName(messageBody: string): string | undefined {
   if (!messageBody) return undefined;
-  // Tenta extrair nome de padrões comuns: "Nome: João Silva" ou "Paciente: João"
   const match = messageBody.match(/(?:nome|paciente|patient):\s*([^\n,]+)/i);
   return match?.[1]?.trim();
 }
@@ -358,7 +472,6 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
   const config = await getDoctorConfig();
   if (!config) throw new Error("Configuração do médico não encontrada");
 
-  // Baixar do S3 e descriptografar
   const { storageGet } = await import("./storage");
   const { url } = await storageGet(exam.s3Key);
   const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
@@ -376,7 +489,8 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
     fileBuffer,
     mimeType: exam.mimeType,
     filename: exam.originalFilename ?? generateFilename(exam.mimeType),
-    withAttachment: true, // reenvio sempre com anexo
+    withAttachment: true,
+    previousExamsCount: 0,
   });
 
   await updateExam(examId, {
@@ -396,7 +510,6 @@ export async function resendExamEmail(examId: number, performedBy?: string): Pro
 
 /**
  * Obtém o arquivo descriptografado do S3 para visualização no Dashboard.
- * Retorna o buffer do arquivo e o tipo MIME.
  */
 export async function getExamFileBuffer(examId: number): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
   const { getExamById } = await import("./db");
@@ -417,41 +530,4 @@ export async function getExamFileBuffer(examId: number): Promise<{ buffer: Buffe
     mimeType: exam.mimeType,
     filename: exam.originalFilename ?? generateFilename(exam.mimeType),
   };
-}
-
-/**
- * Envia uma resposta ao paciente via WhatsApp usando Twilio.
- */
-export async function sendWhatsAppReply(
-  toPhone: string,
-  message: string,
-): Promise<void> {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const fromWhatsApp = process.env.TWILIO_WHATSAPP_FROM;
-
-  if (!accountSid || !authToken) {
-    throw new Error("[ExamService] Credenciais Twilio não configuradas.");
-  }
-
-  // Garante formato whatsapp: no número de destino
-  const to = toPhone.startsWith("whatsapp:") ? toPhone : `whatsapp:${toPhone}`;
-  const from = fromWhatsApp
-    ? (fromWhatsApp.startsWith("whatsapp:") ? fromWhatsApp : `whatsapp:${fromWhatsApp}`)
-    : "whatsapp:+14155238886"; // número sandbox Twilio padrão
-
-  const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-  const params = new URLSearchParams();
-  params.append("To", to);
-  params.append("From", from);
-  params.append("Body", message);
-
-  const response = await axios.post(url, params, {
-    auth: { username: accountSid, password: authToken },
-    timeout: 30_000,
-  });
-
-  if (response.status >= 400) {
-    throw new Error(`[ExamService] Falha ao enviar WhatsApp: ${response.statusText}`);
-  }
 }

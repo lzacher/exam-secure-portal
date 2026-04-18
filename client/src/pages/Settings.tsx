@@ -21,7 +21,9 @@ export default function Settings() {
     fromName: "Portal Seguro de Exames",
     maxFileSizeMB: 10,
     pushNotificationsEnabled: true,
+    emailNotificationEnabled: true,
     emailAttachmentEnabled: true,
+    autoDeleteDays: 0,
   });
 
   useEffect(() => {
@@ -35,7 +37,9 @@ export default function Settings() {
         fromName: config.fromName ?? "Portal Seguro de Exames",
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
         pushNotificationsEnabled: config.pushNotificationsEnabled === 1,
+        emailNotificationEnabled: config.emailNotificationEnabled !== 0,
         emailAttachmentEnabled: config.emailAttachmentEnabled !== 0,
+        autoDeleteDays: config.autoDeleteDays ?? 0,
       });
     }
   }, [config]);
@@ -59,7 +63,9 @@ export default function Settings() {
       fromName: form.fromName,
       maxFileSizeBytes: Math.round(form.maxFileSizeMB * 1024 * 1024),
       pushNotificationsEnabled: form.pushNotificationsEnabled,
+      emailNotificationEnabled: form.emailNotificationEnabled,
       emailAttachmentEnabled: form.emailAttachmentEnabled,
+      autoDeleteDays: form.autoDeleteDays,
     });
   };
 
@@ -214,15 +220,44 @@ export default function Settings() {
                 </div>
                 <div className="flex items-center justify-between rounded-lg border p-4">
                   <div>
-                    <p className="text-sm font-medium">Enviar exame em anexo no email</p>
+                    <p className="text-sm font-medium">Notificação por e-mail ao receber exame</p>
                     <p className="text-xs text-muted-foreground">
-                      Quando desativado, o email é apenas uma notificação leve — o arquivo é visualizado pelo Dashboard
+                      Quando desativado, nenhum e-mail é enviado — acesse o Dashboard para ver os exames
                     </p>
                   </div>
                   <Switch
-                    checked={form.emailAttachmentEnabled}
-                    onCheckedChange={(v) => setForm((f) => ({ ...f, emailAttachmentEnabled: v }))}
+                    checked={form.emailNotificationEnabled}
+                    onCheckedChange={(v) => setForm((f) => ({ ...f, emailNotificationEnabled: v }))}
                   />
+                </div>
+                {form.emailNotificationEnabled && (
+                  <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div>
+                      <p className="text-sm font-medium">Enviar exame em anexo no e-mail</p>
+                      <p className="text-xs text-muted-foreground">
+                        Quando desativado, o e-mail é apenas uma notificação leve com link para o Dashboard
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.emailAttachmentEnabled}
+                      onCheckedChange={(v) => setForm((f) => ({ ...f, emailAttachmentEnabled: v }))}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="autoDeleteDays">Deleção automática de arquivos (dias)</Label>
+                  <Input
+                    id="autoDeleteDays"
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={form.autoDeleteDays}
+                    onChange={(e) => setForm((f) => ({ ...f, autoDeleteDays: Number(e.target.value) }))}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Arquivos de exames <strong>concluídos</strong> são removidos automaticamente após este prazo.
+                    Defina <strong>0</strong> para desativar. Os metadados de auditoria são sempre preservados.
+                  </p>
                 </div>
               </CardContent>
             </Card>

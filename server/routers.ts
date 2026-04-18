@@ -8,6 +8,7 @@ import {
   countAuditLogs,
   countExams,
   createAuditLog,
+  deleteExamFile,
   getExamById,
   getExamStats,
   getDoctorConfig,
@@ -16,7 +17,8 @@ import {
   updateExam,
   upsertDoctorConfig,
 } from "./db";
-import { resendExamEmail, sendWhatsAppReply } from "./examService";
+import { resendExamEmail, sendReplyConfirmationEmail } from "./examService";
+import { runCleanupJob } from "./cron";
 import { storageGet } from "./storage";
 import { decryptBuffer } from "./crypto";
 
@@ -26,6 +28,49 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx });
 });
+
+/** Envia mensagem WhatsApp ao paciente via Twilio REST API */
+async function sendWhatsAppReply(to: string, message: string): Promise<void> {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_WHATSAPP_FROM;
+
+  if (!accountSid || !authToken || !from) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Credenciais Twilio não configuradas.",
+    });
+  }
+
+  const toFormatted = to.startsWith("whatsapp:") ? to : `whatsapp:${to}`;
+  const fromFormatted = from.startsWith("whatsapp:") ? from : `whatsapp:${from}`;
+
+  const params = new URLSearchParams({
+    To: toFormatted,
+    From: fromFormatted,
+    Body: message,
+  });
+
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params.toString(),
+    }
+  );
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => response.statusText);
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: `Falha ao enviar WhatsApp: ${response.status} ${body}`,
+    });
+  }
+}
 
 export const appRouter = router({
   system: systemRouter,
@@ -73,9 +118,7 @@ export const appRouter = router({
       }),
 
     /**
-     * Retorna uma URL temporária assinada para download/visualização do arquivo
-     * descriptografado. O arquivo é descriptografado no servidor e enviado como
-     * base64 para renderização segura no frontend.
+     * Retorna o arquivo descriptografado como base64 para visualização no Dashboard.
      */
     getFileData: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -86,7 +129,6 @@ export const appRouter = router({
           throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível." });
         }
 
-        // Baixar do S3 e descriptografar
         const { url } = await storageGet(exam.s3Key);
         const axios = (await import("axios")).default;
         const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
@@ -110,7 +152,7 @@ export const appRouter = router({
       }),
 
     /**
-     * Envia uma resposta ao paciente via WhatsApp e registra no banco.
+     * Envia resposta ao paciente via WhatsApp, atualiza banco e envia e-mail de confirmação.
      */
     replyToPatient: adminProcedure
       .input(z.object({
@@ -139,11 +181,30 @@ export const appRouter = router({
           metadata: JSON.stringify({ patientPhone: exam.patientPhone }),
         });
 
+        // Enviar e-mail de confirmação ao médico (silencioso em caso de falha)
+        try {
+          const config = await getDoctorConfig();
+          if (config && config.emailNotificationEnabled !== 0) {
+            await sendReplyConfirmationEmail({
+              examId: input.id,
+              doctorEmail: config.doctorEmail,
+              doctorName: config.doctorName,
+              fromEmail: config.fromEmail,
+              fromName: config.fromName,
+              patientName: exam.patientName ?? exam.patientPhone,
+              patientPhone: exam.patientPhone,
+              replyText: input.message,
+            });
+          }
+        } catch (emailErr) {
+          console.warn("[routers] Falha ao enviar e-mail de confirmação de resposta:", emailErr);
+        }
+
         return { success: true };
       }),
 
     /**
-     * Atualiza o status clínico do exame (Recebido, Em Análise, Concluído).
+     * Atualiza o status clínico do exame.
      */
     updateClinicalStatus: adminProcedure
       .input(z.object({
@@ -172,6 +233,33 @@ export const appRouter = router({
         });
 
         return { success: true };
+      }),
+
+    /**
+     * Deleção híbrida: remove arquivo S3, preserva metadados de auditoria.
+     */
+    deleteFile: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const exam = await getExamById(input.id);
+        if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
+        if (exam.clinicalStatus !== "completed") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "O arquivo só pode ser removido após o exame ser marcado como Concluído.",
+          });
+        }
+        await deleteExamFile(input.id, "manual", ctx.user.email ?? ctx.user.openId);
+        return { success: true };
+      }),
+
+    /**
+     * Executa manualmente o job de limpeza automática de exames concluídos.
+     */
+    runCleanup: adminProcedure
+      .mutation(async () => {
+        const count = await runCleanupJob();
+        return { success: true, deleted: count };
       }),
 
     resend: adminProcedure
@@ -204,6 +292,8 @@ export const appRouter = router({
           maxFileSizeBytes: z.number().min(1024).max(50 * 1024 * 1024).optional(),
           pushNotificationsEnabled: z.boolean().optional(),
           emailAttachmentEnabled: z.boolean().optional(),
+          emailNotificationEnabled: z.boolean().optional(),
+          autoDeleteDays: z.number().min(0).max(30).optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
@@ -217,6 +307,8 @@ export const appRouter = router({
           maxFileSizeBytes: input.maxFileSizeBytes ?? 10 * 1024 * 1024,
           pushNotificationsEnabled: input.pushNotificationsEnabled ? 1 : 0,
           emailAttachmentEnabled: input.emailAttachmentEnabled !== false ? 1 : 0,
+          emailNotificationEnabled: input.emailNotificationEnabled !== false ? 1 : 0,
+          autoDeleteDays: input.autoDeleteDays ?? 0,
         };
         const id = await upsertDoctorConfig(data);
         await createAuditLog({
@@ -226,6 +318,8 @@ export const appRouter = router({
           metadata: JSON.stringify({
             doctorEmail: input.doctorEmail,
             emailAttachmentEnabled: data.emailAttachmentEnabled,
+            emailNotificationEnabled: data.emailNotificationEnabled,
+            autoDeleteDays: data.autoDeleteDays,
           }),
         });
         return { success: true, id };
