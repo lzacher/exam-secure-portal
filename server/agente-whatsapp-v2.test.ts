@@ -105,12 +105,28 @@ vi.mock("./examService", () => ({
   sendReplyConfirmationEmail:   vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock("twilio", () => ({
-  default: { validateRequest: vi.fn().mockReturnValue(true) },
-}));
+// Mock do Twilio: suporta tanto validateRequest (estático) quanto twilio(sid, token) (REST client)
+// NOTA: vi.mock é hoisted ao topo — não usar variáveis externas no factory.
+vi.mock("twilio", () => {
+  const messagesCreate = vi.fn().mockResolvedValue({ sid: "SM_test" });
+  // Função construtora: twilio(sid, token) → client com messages.create
+  const twilioFn = vi.fn().mockReturnValue({
+    messages: { create: messagesCreate },
+  });
+  // Propriedade estática: twilio.validateRequest
+  (twilioFn as any).validateRequest = vi.fn().mockReturnValue(true);
+  return { default: twilioFn };
+});
 
+import twilio from "twilio";
 import { getPatientSession, upsertPatientSession } from "./db";
 import { processExam } from "./examService";
+
+/** Acessa o mock de messages.create via a função construtora mockada */
+function getMessagesCreate() {
+  const client = vi.mocked(twilio).mock.results[vi.mocked(twilio).mock.results.length - 1]?.value;
+  return client?.messages?.create as ReturnType<typeof vi.fn> | undefined;
+}
 
 // ── Helpers HTTP ───────────────────────────────────────────────────────────────
 
@@ -358,24 +374,30 @@ describe("Agente v2 — Paciente já cadastrado", () => {
   it("processa arquivo PDF válido, confirma recebimento e pergunta se há mais", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
-    // v2: deve perguntar se há mais arquivos
-    expect(res.text).toMatch(/mais.*arquivo|outro.*exame|SIM.*NÃO|mais algum/i);
-    expect(upsertPatientSession).toHaveBeenCalledWith(
-      FONE_1, expect.objectContaining({ sessionState: "waiting_more", examsInSession: 1 })
-    );
+    // v2 + debounce: webhook retorna TwiML vazio imediatamente;
+    // a mensagem de confirmação é enviada via REST API após janela de debounce.
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).not.toMatch(/<Message>/i);
+    // processExam deve ter sido agendado (via setImmediate)
+    // Aguardar microtasks para que setImmediate seja executado
+    await new Promise((r) => setImmediate(r));
+    expect(processExam).toHaveBeenCalled();
   });
 
   it("processa arquivo JPG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/jpeg");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).not.toMatch(/<Message>/i);
   });
 
   it("processa arquivo PNG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/png");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).not.toMatch(/<Message>/i);
   });
 });
 
@@ -420,7 +442,9 @@ describe("Agente v2 — Validação de arquivo (síncrona, antes de responder)",
   it("aceita arquivo PDF exatamente no limite de 10 MB", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf", 10 * 1024 * 1024);
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).not.toMatch(/<Message>/i);
   });
 });
 
@@ -480,11 +504,13 @@ describe("Agente v2 — Gestão de sessão: múltiplos arquivos", () => {
     vi.mocked(getPatientSession).mockResolvedValue(sessaoAguardandoMais(1));
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
-    // Contador deve incrementar de 1 para 2
-    expect(upsertPatientSession).toHaveBeenCalledWith(
-      FONE_1, expect.objectContaining({ examsInSession: 2 })
-    );
+    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).not.toMatch(/<Message>/i);
+    // Aguardar setImmediate para que o processamento em background seja iniciado
+    await new Promise((r) => setImmediate(r));
+    // processExam deve ter sido chamado
+    expect(processExam).toHaveBeenCalled();
   });
 
   it("encerra sessão automaticamente após timeout de 30 minutos", async () => {

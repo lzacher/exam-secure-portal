@@ -34,11 +34,79 @@ import {
 
 const router = Router();
 
-// ── Constantes ─────────────────────────────────────────────────────────────────
+// ── Constantes ─────────────────────────────────────────────────────────────────────────────────
 
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos
-const MAX_CPF_ATTEMPTS   = 3;
+const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
+const MAX_CPF_ATTEMPTS    = 3;
 const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const DEBOUNCE_MS         = 4000; // 4 segundos de janela para agrupamento de arquivos simultâneos
+
+// ── Debounce por telefone ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Mapa de timers de debounce por número de telefone.
+ * Quando o paciente envia múltiplos arquivos de uma vez, o WhatsApp dispara
+ * uma chamada de webhook por arquivo. O debounce agrupa todas as chegadas
+ * dentro de DEBOUNCE_MS e envia apenas UMA resposta consolidada.
+ */
+interface DebounceEntry {
+  timer: ReturnType<typeof setTimeout>;
+  count: number;          // quantos arquivos chegaram na janela
+  patientName: string | null;
+  doctorName: string;
+  resolve: () => void;    // resolve a promessa do primeiro arquivo
+}
+
+const debounceMap = new Map<string, DebounceEntry>();
+
+/**
+ * Registra a chegada de um arquivo para um número de telefone.
+ * Retorna uma promessa que resolve após DEBOUNCE_MS de silêncio.
+ * O campo `isFirst` indica se este é o primeiro arquivo da janela
+ * (apenas o primeiro deve enviar a resposta consolidada).
+ */
+function registerFileArrival(
+  phone: string,
+  patientName: string | null,
+  doctorName: string
+): Promise<{ isFirst: boolean; totalCount: () => number }> {
+  return new Promise((resolve) => {
+    const existing = debounceMap.get(phone);
+
+    if (existing) {
+      // Já há uma janela aberta: incrementar contador e reiniciar timer
+      clearTimeout(existing.timer);
+      existing.count += 1;
+      existing.timer = setTimeout(() => {
+        debounceMap.delete(phone);
+        existing.resolve();
+      }, DEBOUNCE_MS);
+      // Este arquivo não é o primeiro — não envia resposta
+      resolve({ isFirst: false, totalCount: () => existing.count });
+    } else {
+      // Primeira chegada: criar entrada no mapa
+      let resolveFirst: () => void;
+      const firstPromise = new Promise<void>((r) => { resolveFirst = r; });
+
+      const entry: DebounceEntry = {
+        count: 1,
+        patientName,
+        doctorName,
+        resolve: resolveFirst!,
+        timer: setTimeout(() => {
+          debounceMap.delete(phone);
+          resolveFirst();
+        }, DEBOUNCE_MS),
+      };
+      debounceMap.set(phone, entry);
+
+      // O primeiro arquivo aguarda o debounce e depois envia a resposta
+      firstPromise.then(() => {
+        resolve({ isFirst: true, totalCount: () => entry.count });
+      });
+    }
+  });
+}
 
 // ── Utilitários ────────────────────────────────────────────────────────────────
 
@@ -271,20 +339,13 @@ router.post("/twilio", async (req: Request, res: Response) => {
       return;
     }
 
-    // ── Arquivo válido: confirmar recebimento e perguntar se há mais ───────
-    const novoContador = examsInSession + 1;
-    await upsertPatientSession(From, {
-      sessionState: "waiting_more",
-      examsInSession: novoContador,
-    } as any);
+    // ── Arquivo válido: resposta vazia imediata + debounce para mensagem consolidada ─────
+    // O Twilio exige resposta em < 15s. Respondemos vazio agora e enviamos a
+    // mensagem ao paciente via Twilio REST API após o debounce.
+    res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
 
-    const greeting = patientName ? `, ${patientName}` : "";
-    res.send(twiml(
-      `✅ Exame recebido com sucesso${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
-    ));
-
-    // Processar em background
     setImmediate(async () => {
+      // 1. Processar o arquivo em background (criptografar, salvar S3, notificar médico)
       try {
         const examId = await processExam({
           messageSid: MessageSid,
@@ -298,6 +359,47 @@ router.post("/twilio", async (req: Request, res: Response) => {
         console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`);
       } catch (error: any) {
         console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message);
+      }
+
+      // 2. Registrar no debounce e aguardar janela de silêncio
+      const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
+
+      if (!isFirst) {
+        // Arquivo secundário: apenas atualizar contador no banco e sair
+        const novoContador = examsInSession + totalCount();
+        await upsertPatientSession(From, {
+          sessionState: "waiting_more",
+          examsInSession: novoContador,
+        } as any);
+        return;
+      }
+
+      // 3. Primeiro arquivo: após debounce, enviar mensagem consolidada via REST API
+      const total = totalCount();
+      const novoContador = examsInSession + total;
+      await upsertPatientSession(From, {
+        sessionState: "waiting_more",
+        examsInSession: novoContador,
+      } as any);
+
+      const greeting = patientName ? `, ${patientName}` : "";
+      const quantidadeTexto = total === 1
+        ? "Exame recebido com sucesso"
+        : `${total} exames recebidos com sucesso`;
+
+      try {
+        const twilioClient = twilio(
+          process.env.TWILIO_ACCOUNT_SID,
+          process.env.TWILIO_AUTH_TOKEN
+        );
+        await twilioClient.messages.create({
+          from: process.env.TWILIO_WHATSAPP_FROM,
+          to: From,
+          body: `✅ ${quantidadeTexto}${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`,
+        });
+        console.log(`[Webhook v2] Resposta debounce enviada para ${From}: ${total} arquivo(s)`);
+      } catch (err: any) {
+        console.error(`[Webhook v2] Erro ao enviar resposta debounce para ${From}:`, err?.message);
       }
     });
 
