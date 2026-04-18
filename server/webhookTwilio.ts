@@ -345,23 +345,22 @@ router.post("/twilio", async (req: Request, res: Response) => {
     res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
 
     setImmediate(async () => {
-      // 1. Processar o arquivo em background (criptografar, salvar S3, notificar médico)
-      try {
-        const examId = await processExam({
-          messageSid: MessageSid,
-          from: From,
-          body: Body ?? "",
-          mediaUrl: MediaUrl0,
-          mediaContentType: MediaContentType0,
-          numMedia,
-          patientName: patientName ?? undefined,
-        }, ipAddress);
-        console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`);
-      } catch (error: any) {
-        console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message);
-      }
+      // Disparar processExam em paralelo com o debounce.
+      // O processamento (download Twilio + criptografia + S3 + email) é demorado (~10-20s)
+      // e não deve bloquear a resposta ao paciente.
+      const processPromise = processExam({
+        messageSid: MessageSid,
+        from: From,
+        body: Body ?? "",
+        mediaUrl: MediaUrl0,
+        mediaContentType: MediaContentType0,
+        numMedia,
+        patientName: patientName ?? undefined,
+      }, ipAddress)
+        .then((examId) => console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`))
+        .catch((error: any) => console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message));
 
-      // 2. Registrar no debounce e aguardar janela de silêncio
+      // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com processExam
       const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
 
       if (!isFirst) {
@@ -374,7 +373,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
         return;
       }
 
-      // 3. Primeiro arquivo: após debounce, enviar mensagem consolidada via REST API
+      // Primeiro arquivo: após debounce (1,5s), enviar mensagem consolidada via REST API
       const total = totalCount();
       const novoContador = examsInSession + total;
       await upsertPatientSession(From, {
@@ -401,6 +400,9 @@ router.post("/twilio", async (req: Request, res: Response) => {
       } catch (err: any) {
         console.error(`[Webhook v2] Erro ao enviar resposta debounce para ${From}:`, err?.message);
       }
+
+      // Aguardar processExam terminar em background (não bloqueia a resposta ao paciente)
+      await processPromise;
     });
 
     return;
