@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql, count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
@@ -206,6 +206,59 @@ export async function updateExamsPatientName(phone: string, patientName: string)
   const db = await getDb();
   if (!db) return;
   await db.update(exams).set({ patientName }).where(eq(exams.patientPhone, phone));
+}
+
+/**
+ * Retorna o CPF de um paciente pelo telefone (da tabela patient_sessions).
+ */
+export async function getPatientCpf(phone: string): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db
+    .select({ cpf: patientSessions.cpf })
+    .from(patientSessions)
+    .where(eq(patientSessions.phone, phone))
+    .limit(1);
+  return result[0]?.cpf ?? null;
+}
+
+/**
+ * Lista pacientes agrupados por telefone, com nome, CPF, total de exames e data do último exame.
+ * Retorna apenas pacientes que enviaram pelo menos 1 exame.
+ */
+export async function listPatients() {
+  const db = await getDb();
+  if (!db) return [];
+  // Join exams com patient_sessions para trazer nome, CPF e estatísticas
+  const rows = await db
+    .select({
+      phone: exams.patientPhone,
+      patientName: exams.patientName,
+      cpf: patientSessions.cpf,
+      totalExams: sql<number>`count(${exams.id})`,
+      lastExamAt: sql<Date>`max(${exams.createdAt})`,
+      pendingExams: sql<number>`sum(case when ${exams.clinicalStatus} != 'completed' then 1 else 0 end)`,
+    })
+    .from(exams)
+    .leftJoin(patientSessions, eq(exams.patientPhone, patientSessions.phone))
+    .groupBy(exams.patientPhone, exams.patientName, patientSessions.cpf)
+    .orderBy(desc(sql`max(${exams.createdAt})`));
+  return rows;
+}
+
+/**
+ * Lista todos os exames de um paciente específico pelo telefone.
+ */
+export async function listExamsByPhone(phone: string, limit = 50, offset = 0) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(exams)
+    .where(eq(exams.patientPhone, phone))
+    .orderBy(desc(exams.createdAt))
+    .limit(limit)
+    .offset(offset);
 }
 
 /**

@@ -93,7 +93,7 @@
 - [ ] Patients.tsx: nova página com lista de pacientes e busca
 - [ ] PatientHistory.tsx: nova página de histórico por paciente
 - [ ] App.tsx: registrar rotas `/patients` e `/patients/:phone`
-- [ ] DashboardLayout.tsx: adicionar item "Pacientes" no menu lateral
+- [x] DashboardLayout.tsx: adicionar item "Pacientes" no menu lateral
 
 ## Sprint 3 — v1.3.0 (Produtividade)
 
@@ -106,3 +106,34 @@
 - [ ] db.ts: helpers de templates
 - [ ] Exams.tsx: dropdown de templates na aba de resposta
 - [ ] Settings.tsx: seção de gerenciamento de templates
+
+## Agente WhatsApp v2 — branch feature/agente-whatsapp
+
+- [x] Schema: adicionar cpf, sessionState, examsInSession, cpfAttempts em patient_sessions
+- [x] Migração: pnpm db:push
+- [x] webhookTwilio.ts: máquina de estados completa (awaiting_name → awaiting_cpf → ready → waiting_more)
+- [x] webhookTwilio.ts: validação de CPF (dígitos verificadores, máx 3 tentativas)
+- [x] webhookTwilio.ts: validação síncrona de formato e tamanho antes de responder
+- [x] webhookTwilio.ts: estados SIM/NÃO para múltiplos arquivos
+- [x] webhookTwilio.ts: timeout automático de sessão (30 min)
+- [x] Testes: 77 passando, 13 TODO
+- [ ] Bug: nome não foi solicitado no primeiro contato real — investigar se sessão antiga estava cadastrada com estado "named" do v1
+- [ ] Dashboard: exibir nome + CPF na coluna de identificação do paciente
+- [ ] Dashboard/Exams: agrupar exames do mesmo paciente (mesmo telefone) para visualização
+- [ ] db.ts: atualizar getPatientSession para retornar cpf e sessionState
+- [ ] Exams.tsx: coluna "Paciente" mostra nome + CPF (se disponíveis) em vez de só telefone
+
+## Visão por Paciente — branch feature/agente-whatsapp
+
+- [ ] db.ts: getPatientCpf(phone) — busca CPF da sessão do paciente
+- [ ] db.ts: listPatients() — query agrupada por telefone com nome, CPF, total de exames, último exame
+- [ ] db.ts: listExamsByPhone(phone) — exames de um paciente específico
+- [ ] routers.ts: patients.list — lista pacientes agrupados
+- [ ] routers.ts: patients.getHistory(phone) — histórico de exames por paciente
+- [ ] routers.ts: exams.list — enriquecer retorno com CPF do paciente (join com patient_sessions)
+- [ ] Exams.tsx: coluna "Paciente" exibe nome + CPF formatado (xxx.xxx.xxx-xx)
+- [ ] Exams.tsx: modal de detalhes exibe CPF na seção de informações do paciente
+- [ ] Patients.tsx: nova página com lista agrupada por paciente (nome, CPF, telefone, total de exames, último envio)
+- [ ] Patients.tsx: clique no paciente abre histórico completo de exames
+- [ ] App.tsx: registrar rotas /patients e /patients/:phone
+- [x] DashboardLayout.tsx: adicionar item "Pacientes" no menu lateral

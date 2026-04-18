@@ -24,6 +24,7 @@ import {
   Reply,
   Send,
   Trash2,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -41,6 +42,14 @@ const STATUS_MAP: Record<
   sent: { label: "Enviado", variant: "default", icon: CheckCircle2 },
   error: { label: "Erro", variant: "destructive", icon: AlertCircle },
 };
+
+/** Formata CPF: 12345678901 → 123.456.789-01 */
+function formatCpf(cpf: string | null | undefined): string {
+  if (!cpf) return "";
+  const digits = cpf.replace(/\D/g, "");
+  if (digits.length !== 11) return cpf;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
 
 /** Status clínico visível ao médico no Dashboard */
 const CLINICAL_STATUS_MAP: Record<
@@ -79,6 +88,11 @@ export default function Exams() {
   const { data: detail } = trpc.exams.getById.useQuery(
     { id: selectedId! },
     { enabled: selectedId !== null }
+  );
+
+  const { data: patientHistory } = trpc.patients.getHistory.useQuery(
+    { phone: detail?.patientPhone ?? "" },
+    { enabled: !!detail?.patientPhone }
   );
 
   const utils = trpc.useUtils();
@@ -232,7 +246,7 @@ export default function Exams() {
                         <p className="text-sm font-medium truncate">
                           {exam.patientName ?? "—"}
                         </p>
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="text-xs text-muted-foreground truncate font-mono">
                           {exam.patientPhone}
                         </p>
                       </div>
@@ -382,6 +396,7 @@ export default function Exams() {
                   </div>
                   {[
                     ["Paciente", detail.patientName ?? "—"],
+                    ["CPF", formatCpf(patientHistory?.cpf) || "—"],
                     ["Telefone", detail.patientPhone],
                     [
                       "Tipo de Arquivo",

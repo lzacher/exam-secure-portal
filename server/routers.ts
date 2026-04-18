@@ -12,8 +12,11 @@ import {
   getExamById,
   getExamStats,
   getDoctorConfig,
+  getPatientCpf,
   listAuditLogs,
   listExams,
+  listExamsByPhone,
+  listPatients,
   updateExam,
   upsertDoctorConfig,
 } from "./db";
@@ -323,6 +326,33 @@ export const appRouter = router({
           }),
         });
         return { success: true, id };
+      }),
+  }),
+
+  // ─── Pacientes ────────────────────────────────────────────────────────────
+  patients: router({
+    /**
+     * Lista todos os pacientes agrupados por telefone, com nome, CPF e estatísticas.
+     */
+    list: adminProcedure.query(async () => {
+      return listPatients();
+    }),
+
+    /**
+     * Retorna o histórico completo de exames de um paciente pelo telefone.
+     */
+    getHistory: adminProcedure
+      .input(z.object({
+        phone: z.string(),
+        limit: z.number().min(1).max(100).default(50),
+        offset: z.number().min(0).default(0),
+      }))
+      .query(async ({ input }) => {
+        const [items, cpf] = await Promise.all([
+          listExamsByPhone(input.phone, input.limit, input.offset),
+          getPatientCpf(input.phone),
+        ]);
+        return { items, cpf };
       }),
   }),
 
