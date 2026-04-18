@@ -1,57 +1,90 @@
 flowchart TD
-    A([📱 Paciente envia mensagem\nno WhatsApp\n+55 51 9964-6586]) --> B{É o primeiro\ncontato deste número?}
+    A([📱 Paciente envia mensagem\nno WhatsApp\n+55 51 9964-6586]) --> B{Número já\ncadastrado\nno sistema?}
 
-    B -- Sim --> C["🤖 Bot: 'Olá! Bem-vindo ao canal seguro\ndo consultório do Dr. Leonardo Zacher.\n\nPor favor, me informe seu nome\ncompleto para prosseguir.'"]
-    C --> D[/Paciente digita o nome/]
-    D --> E["🤖 Bot: 'Obrigado, [Nome]!\n\nAgora você pode enviar seu exame.\nFormatos aceitos: PDF, JPG ou PNG\nTamanho máximo: 10 MB'"]
-    E --> F
+    %% ── FLUXO DE PRIMEIRO CADASTRO ──────────────────────────────────────────
+    B -- Não\nPrimeiro contato --> C["🤖 Bot: 'Olá! Bem-vindo ao canal seguro\ndo consultório do Dr. Leonardo Zacher\n— Urologia.\n\nAntes de prosseguir, preciso do seu\nconsentimento:\n\n🔒 Seus dados (nome, CPF e exames)\nserão armazenados de forma criptografada\nem conformidade com a LGPD (Lei 13.709/2018)\ne usados exclusivamente para encaminhamento\nao seu médico.\n\nDigite ACEITO para continuar\nou RECUSO para cancelar.'"]
+    C --> D{Paciente\nrespondeu?}
 
-    B -- Não, já tem cadastro --> F{Que tipo de\nmensagem chegou?}
+    D -- RECUSO --> E["🤖 Bot: 'Entendido. Seus dados não\nserão armazenados.\nSe mudar de ideia, entre em contato\ncom o consultório pelo telefone.'"]
+    E --> Z([🚫 Sessão encerrada\nsem cadastro])
 
-    F -- Texto simples\nsem arquivo --> G["🤖 Bot: 'Olá, [Nome]!\n\nPara enviar um exame, anexe\no arquivo PDF, JPG ou PNG\ndiretamente nesta conversa.'"]
-    G --> A
+    D -- ACEITO --> F["🤖 Bot: '✅ Consentimento registrado.\n\n1️⃣ Qual é o seu nome completo?'"]
+    F --> G[/Paciente digita o nome/]
+    G --> H["🤖 Bot: 'Obrigado, [Nome]!\n\n2️⃣ Agora informe seu CPF\n(apenas os 11 números,\nsem pontos ou traços):'"]
+    H --> I[/Paciente digita o CPF/]
+    I --> J{CPF válido?\nVerificação dos\ndígitos verificadores}
 
-    F -- Arquivo\nanexado --> H{Formato e tamanho\nsão válidos?\nPDF/JPG/PNG ≤ 10MB}
+    J -- Não --> K["🤖 Bot: '⚠️ CPF inválido.\nVerifique e envie novamente\napenas os 11 números:'"]
+    K --> I
 
-    H -- Não: formato inválido --> I["🤖 Bot: '⚠️ Formato não aceito.\nEnvie apenas PDF, JPG ou PNG.'"]
-    I --> A
+    J -- Sim --> L[💾 Cadastrar paciente\nno banco de dados\nnome + CPF + telefone\n+ data de consentimento]
+    L --> M["🤖 Bot: '✅ Cadastro realizado!\n\nOlá, [Nome]! Agora você pode\nenviar seu exame.\n\n📋 Formatos aceitos: PDF, JPG, PNG\n📦 Tamanho máximo: 10 MB'"]
+    M --> N
 
-    H -- Não: arquivo muito grande --> J["🤖 Bot: '⚠️ Arquivo muito grande.\nO limite é 10 MB.\nComprima o arquivo e tente novamente.'"]
-    J --> A
+    %% ── FLUXO DE PACIENTE JÁ CADASTRADO ─────────────────────────────────────
+    B -- Sim\nJá cadastrado --> N{Que tipo de\nmensagem chegou?}
 
-    H -- Sim, válido --> K[🔐 Criptografar arquivo\nAES-256-GCM e salvar no S3]
-    K --> L[📝 Registrar exame\nno banco de dados]
-    L --> M["🤖 Bot: '✅ Exame recebido com segurança!\n\nO Dr. Leonardo irá analisá-lo\ne retornará em breve.\n\nVocê tem mais algum arquivo\npara enviar?\n\nResponda SIM ou NÃO'"]
-    M --> N{Sessão aguardando\nresposta do paciente}
-
-    N -- Paciente responde SIM --> O["🤖 Bot: 'Pode enviar o próximo arquivo.'"]
+    N -- Texto simples\nsem arquivo --> O["🤖 Bot: 'Olá, [Nome]!\n\nPara enviar um exame, anexe\no arquivo PDF, JPG ou PNG\ndiretamente nesta conversa.'"]
     O --> A
 
-    N -- Paciente envia\nnovo arquivo\nsem responder --> P[Processar novo arquivo\ncomo parte da mesma sessão]
-    P --> K
+    N -- Arquivo\nanexado --> P{Formato e tamanho\nsão válidos?\nPDF/JPG/PNG ≤ 10MB}
 
-    N -- Paciente responde NÃO --> Q["🤖 Bot: '✅ Perfeito! Seus [N] exame(s)\nforam recebidos e encaminhados\ncom segurança ao Dr. Leonardo.\n\nAguarde o retorno pelo WhatsApp. 🩺'"]
-    Q --> R[Encerrar sessão\ne notificar médico]
+    %% ── VALIDAÇÃO DO ARQUIVO ─────────────────────────────────────────────────
+    P -- Não\nFormato inválido --> Q["🤖 Bot: '⚠️ Formato não aceito.\nEnvie apenas PDF, JPG ou PNG.'"]
+    Q --> A
 
-    N -- ⏱️ Timeout 30 min\nsem resposta --> S[Encerrar sessão\nautomaticamente]
-    S --> R
+    P -- Não\nArquivo muito grande --> R["🤖 Bot: '⚠️ Arquivo muito grande.\nO limite é 10 MB.\nComprima o arquivo e tente novamente.'"]
+    R --> A
 
-    R --> T[📧 E-mail ao médico\ncom todos os arquivos\nda sessão agrupados]
-    T --> U[🔔 Notificação push\nno Dashboard]
-    U --> V([✅ Médico analisa\nno Portal Seguro])
+    %% ── PROCESSAMENTO DO ARQUIVO ─────────────────────────────────────────────
+    P -- Sim\nVálido --> S[🔐 Criptografar arquivo\nAES-256-GCM e salvar no S3]
+    S --> T[📝 Registrar exame\nno banco de dados\nvínculado ao paciente]
+    T --> U["🤖 Bot: '✅ Exame recebido com segurança!\n\nO Dr. Leonardo irá analisá-lo\ne retornará em breve.\n\nVocê tem mais algum arquivo\npara enviar?\n\nResponda SIM ou NÃO'"]
+    U --> V{Sessão aguardando\nresposta do paciente}
 
-    V --> W[Médico digita resposta\nno Dashboard e clica\nem Responder Paciente]
-    W --> X["🤖 Bot envia ao paciente:\n'[Nome], o Dr. Leonardo\nanalisou seu exame:\n\n[Texto da resposta]'"]
-    X --> Y([📱 Paciente recebe\nresposta no WhatsApp])
+    %% ── GESTÃO DA SESSÃO ─────────────────────────────────────────────────────
+    V -- Paciente\nresponde SIM --> W["🤖 Bot: 'Pode enviar o próximo arquivo.'"]
+    W --> A
 
+    V -- Paciente envia\nnovo arquivo\nsem responder --> X[Processar novo arquivo\ncomo parte da mesma sessão]
+    X --> S
+
+    V -- Paciente\nresponde NÃO --> Y["🤖 Bot: '✅ Perfeito! Seus [N] exame(s)\nforam recebidos e encaminhados\ncom segurança ao Dr. Leonardo.\n\nAguarde o retorno pelo WhatsApp. 🩺'"]
+    Y --> AA[Encerrar sessão\ne notificar médico]
+
+    V -- ⏱️ Timeout 30 min\nsem resposta --> AB[Encerrar sessão\nautomaticamente]
+    AB --> AA
+
+    %% ── NOTIFICAÇÃO E RESPOSTA ───────────────────────────────────────────────
+    AA --> AC[📧 E-mail ao médico\ncom todos os arquivos\nda sessão agrupados\nnome + CPF do paciente]
+    AC --> AD[🔔 Notificação push\nno Dashboard]
+    AD --> AE([✅ Médico analisa\nno Portal Seguro])
+
+    AE --> AF[Médico digita resposta\nno Dashboard e clica\nem Responder Paciente]
+    AF --> AG{Janela de 24h\nainda aberta?}
+
+    AG -- Sim\ndentro de 24h --> AH["🤖 Bot envia ao paciente:\n'[Nome], o Dr. Leonardo\nanalisou seu exame:\n\n[Texto da resposta]'"]
+
+    AG -- Não\njanela expirada --> AI["🤖 Bot usa template\nMeta aprovado:\n'Seu resultado está disponível.\nAcesse: [link]'"]
+
+    AH --> AJ([📱 Paciente recebe\nresposta no WhatsApp])
+    AI --> AJ
+
+    %% ── ESTILOS ──────────────────────────────────────────────────────────────
     style A fill:#25D366,color:#fff,stroke:#128C7E
-    style Y fill:#25D366,color:#fff,stroke:#128C7E
-    style V fill:#1a56db,color:#fff,stroke:#1e40af
-    style K fill:#7c3aed,color:#fff,stroke:#5b21b6
+    style AJ fill:#25D366,color:#fff,stroke:#128C7E
+    style Z fill:#6b7280,color:#fff,stroke:#4b5563
+    style E fill:#6b7280,color:#fff,stroke:#4b5563
+    style AE fill:#1a56db,color:#fff,stroke:#1e40af
+    style S fill:#7c3aed,color:#fff,stroke:#5b21b6
+    style T fill:#7c3aed,color:#fff,stroke:#5b21b6
     style L fill:#7c3aed,color:#fff,stroke:#5b21b6
-    style R fill:#0891b2,color:#fff,stroke:#0e7490
-    style T fill:#0891b2,color:#fff,stroke:#0e7490
-    style U fill:#0891b2,color:#fff,stroke:#0e7490
-    style I fill:#dc2626,color:#fff,stroke:#b91c1c
-    style J fill:#dc2626,color:#fff,stroke:#b91c1c
-    style S fill:#d97706,color:#fff,stroke:#b45309
+    style AA fill:#0891b2,color:#fff,stroke:#0e7490
+    style AC fill:#0891b2,color:#fff,stroke:#0e7490
+    style AD fill:#0891b2,color:#fff,stroke:#0e7490
+    style Q fill:#dc2626,color:#fff,stroke:#b91c1c
+    style R fill:#dc2626,color:#fff,stroke:#b91c1c
+    style K fill:#dc2626,color:#fff,stroke:#b91c1c
+    style AB fill:#d97706,color:#fff,stroke:#b45309
+    style C fill:#065f46,color:#fff,stroke:#064e3b
+    style AI fill:#92400e,color:#fff,stroke:#78350f
