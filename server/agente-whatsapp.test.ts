@@ -57,13 +57,11 @@ vi.mock("./db", () => ({
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),
-  logConversation: vi.fn(),
 }));
 
 // examService: mock para evitar chamadas reais ao S3, Resend e Twilio
 vi.mock("./examService", () => ({
-  registerExam: vi.fn().mockResolvedValue(42),
-  processExam: vi.fn().mockResolvedValue(42), // legado
+  processExam: vi.fn().mockResolvedValue(42),
   sendExamEmail: vi.fn().mockResolvedValue(true),
   sendReplyConfirmationEmail: vi.fn().mockResolvedValue(true),
 }));

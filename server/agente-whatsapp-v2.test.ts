@@ -97,12 +97,10 @@ vi.mock("./db", () => ({
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),
-  logConversation: vi.fn(),
 }));
 
 vi.mock("./examService", () => ({
-  registerExam:                 vi.fn().mockResolvedValue(42),
-  processExam:                  vi.fn().mockResolvedValue(42), // legado
+  processExam:                  vi.fn().mockResolvedValue(42),
   sendExamEmail:                vi.fn().mockResolvedValue(true),
   sendReplyConfirmationEmail:   vi.fn().mockResolvedValue(true),
 }));
@@ -122,7 +120,7 @@ vi.mock("twilio", () => {
 
 import twilio from "twilio";
 import { getPatientSession, upsertPatientSession } from "./db";
-import { registerExam } from "./examService";
+import { processExam } from "./examService";
 
 /** Acessa o mock de messages.create via a função construtora mockada */
 function getMessagesCreate() {
@@ -380,9 +378,10 @@ describe("Agente v2 — Paciente já cadastrado", () => {
     // a mensagem de confirmação é enviada via REST API após janela de debounce.
     expect(res.text).toMatch(/<Response\s*\/?>/i);
     expect(res.text).not.toMatch(/<Message>/i);
-    // registerExam deve ter sido agendado (via setImmediate — Opção C: sem download imediato)
+    // processExam deve ter sido agendado (via setImmediate)
+    // Aguardar microtasks para que setImmediate seja executado
     await new Promise((r) => setImmediate(r));
-    expect(registerExam).toHaveBeenCalled();
+    expect(processExam).toHaveBeenCalled();
   });
 
   it("processa arquivo JPG válido", async () => {
@@ -422,22 +421,22 @@ describe("Agente v2 — Validação de arquivo (síncrona, antes de responder)",
     );
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/formato|aceito|PDF|JPG|PNG/i);
-    // Não deve chamar registerExam para arquivo inválido
-    expect(registerExam).not.toHaveBeenCalled();
+    // Não deve chamar processExam para arquivo inválido
+    expect(processExam).not.toHaveBeenCalled();
   });
 
   it("rejeita arquivo de vídeo com mensagem de formato inválido", async () => {
     const res = await arquivo(app, FONE_1, "video/mp4");
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/formato|aceito|PDF|JPG|PNG/i);
-    expect(registerExam).not.toHaveBeenCalled();
+    expect(processExam).not.toHaveBeenCalled();
   });
 
   it("rejeita arquivo maior que 10 MB com mensagem de tamanho", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf", 11 * 1024 * 1024);
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/grande|limite|10 MB|comprima/i);
-    expect(registerExam).not.toHaveBeenCalled();
+    expect(processExam).not.toHaveBeenCalled();
   });
 
   it("aceita arquivo PDF exatamente no limite de 10 MB", async () => {
@@ -510,8 +509,8 @@ describe("Agente v2 — Gestão de sessão: múltiplos arquivos", () => {
     expect(res.text).not.toMatch(/<Message>/i);
     // Aguardar setImmediate para que o processamento em background seja iniciado
     await new Promise((r) => setImmediate(r));
-    // registerExam deve ter sido chamado (Opção C: sem download imediato)
-    expect(registerExam).toHaveBeenCalled();
+    // processExam deve ter sido chamado
+    expect(processExam).toHaveBeenCalled();
   });
 
   it("encerra sessão automaticamente após timeout de 30 minutos", async () => {

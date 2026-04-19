@@ -1,2 +1,0 @@
-ALTER TABLE `exams` MODIFY COLUMN `status` enum('received','pending_download','encrypted','sent','error') NOT NULL DEFAULT 'received';--> statement-breakpoint
-ALTER TABLE `exams` ADD `twilioMediaUrl` text;

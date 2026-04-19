@@ -20,7 +20,7 @@ import {
   updateExam,
   upsertDoctorConfig,
 } from "./db";
-import { resendExamEmail, sendReplyConfirmationEmail, processExamOnDemand } from "./examService";
+import { resendExamEmail, sendReplyConfirmationEmail } from "./examService";
 import { runCleanupJob } from "./cron";
 import { storageGet } from "./storage";
 import { decryptBuffer } from "./crypto";
@@ -129,26 +129,17 @@ export const appRouter = router({
       .query(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
-
-        // Opção C: se o arquivo ainda não foi processado (pending_download),
-        // fazer download do Twilio + criptografia + S3 agora sob demanda.
-        let fileBuffer: Buffer;
         if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-          if (!exam.twilioMediaUrl) {
-            throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível (URL do Twilio expirada ou arquivo removido)." });
-          }
-          // Processar sob demanda: download Twilio → AES-256-GCM → S3
-          fileBuffer = await processExamOnDemand(input.id, ctx.user.email ?? ctx.user.openId);
-        } else {
-          // Já processado: buscar do S3 e descriptografar
-          const { url } = await storageGet(exam.s3Key);
-          const axios = (await import("axios")).default;
-          const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
-          const encryptedBuffer = Buffer.from(response.data);
-          fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
+          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível (arquivo já removido ou processamento pendente)." });
         }
 
-        // Atualizar status clínico para 'downloaded'
+        const { url } = await storageGet(exam.s3Key);
+        const axios = (await import("axios")).default;
+        const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
+        const encryptedBuffer = Buffer.from(response.data);
+        const fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
+
+        // Atualizar status para 'downloaded' se ainda estiver como 'received'
         if (exam.clinicalStatus === "received") {
           await updateExam(input.id, { clinicalStatus: "downloaded" });
         }
@@ -227,17 +218,16 @@ export const appRouter = router({
     updateClinicalStatus: adminProcedure
       .input(z.object({
         id: z.number(),
-        clinicalStatus: z.enum(["received", "pending_download", "downloaded", "pending", "in_review", "completed"]),
+        clinicalStatus: z.enum(["received", "downloaded", "pending", "in_review", "completed"]),
       }))
       .mutation(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
 
-        await updateExam(input.id, { clinicalStatus: input.clinicalStatus as any });
+        await updateExam(input.id, { clinicalStatus: input.clinicalStatus });
 
         const statusLabels: Record<string, string> = {
           received: "Recebido",
-          pending_download: "Ag. Download",
           downloaded: "Baixado",
           pending: "Pendente",
           in_review: "Em Análise",
