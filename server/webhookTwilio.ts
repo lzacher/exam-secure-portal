@@ -342,12 +342,16 @@ router.post("/twilio", async (req: Request, res: Response) => {
     // ── Arquivo válido: resposta vazia imediata + debounce para mensagem consolidada ─────
     // O Twilio exige resposta em < 15s. Respondemos vazio agora e enviamos a
     // mensagem ao paciente via Twilio REST API após o debounce.
+    const t0 = Date.now();
+    console.log(`[TIMING] ⏱ T+0ms — Webhook recebido de ${From} (${MediaContentType0}, ${numMedia} arquivo(s))`);
+
     res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+    console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — TwiML vazio enviado ao Twilio`);
 
     setImmediate(async () => {
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — setImmediate iniciado`);
+
       // Disparar processExam em paralelo com o debounce.
-      // O processamento (download Twilio + criptografia + S3 + email) é demorado (~10-20s)
-      // e não deve bloquear a resposta ao paciente.
       const processPromise = processExam({
         messageSid: MessageSid,
         from: From,
@@ -357,19 +361,21 @@ router.post("/twilio", async (req: Request, res: Response) => {
         numMedia,
         patientName: patientName ?? undefined,
       }, ipAddress)
-        .then((examId) => console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`))
-        .catch((error: any) => console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message));
+        .then((examId) => console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — processExam concluído: Exame #${examId}`))
+        .catch((error: any) => console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — processExam ERRO: ${error?.message}`));
 
       // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com processExam
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival iniciado (debounce 1500ms)`);
       const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival concluído (isFirst=${isFirst})`);
 
       if (!isFirst) {
-        // Arquivo secundário: apenas atualizar contador no banco e sair
         const novoContador = examsInSession + totalCount();
         await upsertPatientSession(From, {
           sessionState: "waiting_more",
           examsInSession: novoContador,
         } as any);
+        console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Arquivo secundário registrado, saindo`);
         return;
       }
 
@@ -386,6 +392,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
         ? "Exame recebido com sucesso"
         : `${total} exames recebidos com sucesso`;
 
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Enviando resposta WhatsApp ao paciente...`);
       try {
         const twilioClient = twilio(
           process.env.TWILIO_ACCOUNT_SID,
@@ -396,13 +403,14 @@ router.post("/twilio", async (req: Request, res: Response) => {
           to: From,
           body: `✅ ${quantidadeTexto}${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`,
         });
-        console.log(`[Webhook v2] Resposta debounce enviada para ${From}: ${total} arquivo(s)`);
+        console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — ✅ Resposta WhatsApp enviada ao paciente (${total} arquivo(s))`);
       } catch (err: any) {
-        console.error(`[Webhook v2] Erro ao enviar resposta debounce para ${From}:`, err?.message);
+        console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — ERRO ao enviar WhatsApp: ${err?.message}`);
       }
 
-      // Aguardar processExam terminar em background (não bloqueia a resposta ao paciente)
+      // Aguardar processExam terminar em background
       await processPromise;
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Fluxo completo concluído para ${From}`);
     });
 
     return;

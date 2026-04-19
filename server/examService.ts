@@ -53,6 +53,8 @@ export interface TwilioMediaPayload {
  */
 export async function processExam(payload: TwilioMediaPayload, ipAddress?: string): Promise<number> {
   const { messageSid, from, body, mediaUrl, mediaContentType, patientName: nameFromSession } = payload;
+  const tp = Date.now();
+  console.log(`[TIMING:processExam] ⏱ T+0ms — Iniciado para ${from} (${mediaContentType})`);
 
   // ── 1. Validar tipo de arquivo ──────────────────────────────────────────────
   if (!ACCEPTED_MIME_TYPES.includes(mediaContentType)) {
@@ -61,7 +63,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     );
   }
 
-  // ── 2. Criar registro inicial no banco ─────────────────────────────────────
+  // ── 2. Criar registro inicial no banco ─────────────────────────
   const examId = await createExam({
     patientPhone: from,
     patientName: nameFromSession ?? extractPatientName(body),
@@ -71,6 +73,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     messageBody: body || null,
     status: "received",
   });
+  console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Exame #${examId} criado no banco`);
 
   await createAuditLog({
     examId,
@@ -81,10 +84,12 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
   });
 
   try {
-    // ── 3. Download do arquivo via Twilio ─────────────────────────────────────
+    // ── 3. Download do arquivo via Twilio ─────────────────────────────
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Download do arquivo iniciado...`);
     const fileBuffer = await downloadTwilioMedia(mediaUrl);
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Download concluído: ${fileBuffer.length} bytes (${(fileBuffer.length/1024).toFixed(1)} KB)`);
 
-    // ── 4. Validar tamanho ────────────────────────────────────────────────────
+    // ── 4. Validar tamanho ────────────────────────────────────────────
     if (fileBuffer.length > MAX_FILE_SIZE_BYTES) {
       throw new Error(
         `Arquivo muito grande: ${fileBuffer.length} bytes. Máximo: ${MAX_FILE_SIZE_BYTES} bytes.`
@@ -93,8 +98,10 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
 
     await updateExam(examId, { fileSize: fileBuffer.length });
 
-    // ── 5. Criptografar com AES-256-GCM ───────────────────────────────────────
+    // ── 5. Criptografar com AES-256-GCM ─────────────────────────────────
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Criptografia AES-256-GCM iniciada...`);
     const { encryptedBuffer, iv, tag } = encryptBuffer(fileBuffer);
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Criptografia concluída`);
 
     await updateExam(examId, {
       encryptionIv: iv,
@@ -109,9 +116,11 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
       ipAddress,
     });
 
-    // ── 6. Upload para S3 com chave não-enumerável ────────────────────────────
+    // ── 6. Upload para S3 com chave não-enumerável ────────────────────────
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Upload S3 iniciado...`);
     const s3Key = `exams/${nanoid(32)}-${nanoid(8)}.enc`;
     await storagePut(s3Key, encryptedBuffer, "application/octet-stream");
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Upload S3 concluído`);
 
     await updateExam(examId, { s3Key, status: "encrypted" });
 
@@ -123,7 +132,8 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
       metadata: JSON.stringify({ s3Key }),
     });
 
-    // ── 7. Enviar email ao médico ─────────────────────────────────────────────
+    // ── 7. Enviar email ao médico ─────────────────────────────────────────
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Buscando config do médico...`);
     const config = await getDoctorConfig();
     if (!config) {
       throw new Error("Configuração do médico não encontrada. Configure o email de destino.");
@@ -135,9 +145,9 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     if (emailEnabled) {
       const withAttachment = config.emailAttachmentEnabled !== 0;
       const previousExams = await countExamsByPhone(from);
-      // previousExams inclui o atual, então exames anteriores = total - 1
       const previousCount = Math.max(0, previousExams - 1);
 
+      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando e-mail ao médico (comAnexo=${withAttachment})...`);
       await sendExamEmail({
         examId,
         doctorEmail: config.doctorEmail,
@@ -153,6 +163,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
         previousExamsCount: previousCount,
       });
 
+      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — E-mail enviado`);
       await updateExam(examId, {
         status: "sent",
         sentToEmail: config.doctorEmail,
@@ -181,17 +192,20 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
 
     // ── 8. Notificação push ao médico ─────────────────────────────────────────
     if (config.pushNotificationsEnabled) {
+      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando notificação push...`);
       try {
         const { notifyOwner } = await import("./_core/notification");
         await notifyOwner({
           title: "Novo exame recebido",
           content: `Exame de ${patientName} recebido via WhatsApp. Acesse o Dashboard para visualizar.`,
         });
+        console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Notificação push enviada`);
       } catch (notifErr) {
-        console.warn("[ExamService] Falha ao enviar notificação push:", notifErr);
+        console.warn(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Falha na notificação push:`, notifErr);
       }
     }
 
+    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — ✅ processExam concluído para exame #${examId}`);
     return examId;
   } catch (error: any) {
     await updateExam(examId, {
