@@ -143,11 +143,13 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     const emailEnabled = config.emailNotificationEnabled !== 0;
 
     if (emailEnabled) {
-      const withAttachment = config.emailAttachmentEnabled !== 0;
       const previousExams = await countExamsByPhone(from);
       const previousCount = Math.max(0, previousExams - 1);
 
-      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando e-mail ao médico (comAnexo=${withAttachment})...`);
+      // Opção B: anexo desativado para eliminar gargalo de 15-25s no envio do e-mail.
+      // O médico acessa o arquivo diretamente pelo Dashboard.
+      const withAttachment = false;
+      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando e-mail ao médico (comAnexo=false — Opção B)...`);
       await sendExamEmail({
         examId,
         doctorEmail: config.doctorEmail,
