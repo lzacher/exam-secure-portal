@@ -23,6 +23,7 @@ import {
   createAuditLog,
   countExamsByPhone,
 } from "./db";
+// Nota: Resend, getDoctorConfig e countExamsByPhone mantidos para resendExamEmail (reenvio manual)
 
 const ACCEPTED_MIME_TYPES = [
   "application/pdf",
@@ -133,79 +134,16 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     });
 
     // ── 7. Enviar email ao médico ─────────────────────────────────────────
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Buscando config do médico...`);
-    const config = await getDoctorConfig();
-    if (!config) {
-      throw new Error("Configuração do médico não encontrada. Configure o email de destino.");
-    }
+    // E-mail desativado: médico gerencia tudo pelo Dashboard.
+    // Apenas atualiza o status para "sent" e registra log de auditoria.
+    await updateExam(examId, { status: "sent" });
 
-    const patientName = nameFromSession ?? extractPatientName(body) ?? from;
-    const emailEnabled = config.emailNotificationEnabled !== 0;
-
-    if (emailEnabled) {
-      const previousExams = await countExamsByPhone(from);
-      const previousCount = Math.max(0, previousExams - 1);
-
-      // Opção B: anexo desativado para eliminar gargalo de 15-25s no envio do e-mail.
-      // O médico acessa o arquivo diretamente pelo Dashboard.
-      const withAttachment = false;
-      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando e-mail ao médico (comAnexo=false — Opção B)...`);
-      await sendExamEmail({
-        examId,
-        doctorEmail: config.doctorEmail,
-        doctorName: config.doctorName,
-        fromEmail: config.fromEmail,
-        fromName: config.fromName,
-        patientPhone: from,
-        patientName,
-        fileBuffer: withAttachment ? fileBuffer : undefined,
-        mimeType: mediaContentType,
-        filename: generateFilename(mediaContentType),
-        withAttachment,
-        previousExamsCount: previousCount,
-      });
-
-      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — E-mail enviado`);
-      await updateExam(examId, {
-        status: "sent",
-        sentToEmail: config.doctorEmail,
-        sentAt: new Date(),
-      });
-
-      await createAuditLog({
-        examId,
-        action: "exam_sent_email",
-        description: withAttachment
-          ? `Exame enviado por email (com anexo) para ${config.doctorEmail}`
-          : `Notificação de novo exame enviada por email para ${config.doctorEmail} (sem anexo — visualização pelo Dashboard)`,
-        ipAddress,
-        metadata: JSON.stringify({ doctorEmail: config.doctorEmail, withAttachment }),
-      });
-    } else {
-      // E-mail desativado — apenas atualiza status
-      await updateExam(examId, { status: "sent" });
-      await createAuditLog({
-        examId,
-        action: "exam_sent_email",
-        description: `Notificação por e-mail desativada nas configurações. Exame disponível no Dashboard.`,
-        ipAddress,
-      });
-    }
-
-    // ── 8. Notificação push ao médico ─────────────────────────────────────────
-    if (config.pushNotificationsEnabled) {
-      console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Enviando notificação push...`);
-      try {
-        const { notifyOwner } = await import("./_core/notification");
-        await notifyOwner({
-          title: "Novo exame recebido",
-          content: `Exame de ${patientName} recebido via WhatsApp. Acesse o Dashboard para visualizar.`,
-        });
-        console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Notificação push enviada`);
-      } catch (notifErr) {
-        console.warn(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Falha na notificação push:`, notifErr);
-      }
-    }
+    await createAuditLog({
+      examId,
+      action: "exam_sent_email",
+      description: `Exame armazenado com segurança no S3. Disponível no Dashboard para download (e-mail desativado).`,
+      ipAddress,
+    });
 
     console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — ✅ processExam concluído para exame #${examId}`);
     return examId;
