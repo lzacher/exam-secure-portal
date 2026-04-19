@@ -97,14 +97,6 @@ export default function Exams() {
 
   const utils = trpc.useUtils();
 
-  const resendMutation = trpc.exams.resend.useMutation({
-    onSuccess: () => {
-      toast.success("Exame reenviado com sucesso!");
-      refetch();
-    },
-    onError: (err) => toast.error(`Erro ao reenviar: ${err.message}`),
-  });
-
   const replyMutation = trpc.exams.replyToPatient.useMutation({
     onSuccess: () => {
       toast.success("Resposta enviada ao paciente via WhatsApp!");
@@ -488,17 +480,6 @@ export default function Exams() {
                 )}
 
                 <div className="flex gap-2 pt-2">
-                  <Button
-                    className="flex-1"
-                    variant="outline"
-                    disabled={resendMutation.isPending || !(detail as any).s3Key}
-                    onClick={() => resendMutation.mutate({ id: detail.id })}
-                  >
-                    <Send className="h-4 w-4 mr-2" />
-                    {resendMutation.isPending
-                      ? "Reenviando..."
-                      : "Reenviar por Email (com anexo)"}
-                  </Button>
                   {(detail as any).clinicalStatus === "completed" && (detail as any).s3Key && (
                     <Button
                       variant="outline"

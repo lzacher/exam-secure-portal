@@ -41,6 +41,8 @@ export const exams = mysqlTable("exams", {
   originalFilename: varchar("originalFilename", { length: 256 }),
   /** Tamanho do arquivo em bytes */
   fileSize: bigint("fileSize", { mode: "number" }),
+  /** URL de mídia do Twilio (temporária, usada para download sob demanda pelo médico) */
+  twilioMediaUrl: varchar("twilioMediaUrl", { length: 1024 }),
   /** Chave S3 do arquivo criptografado */
   s3Key: varchar("s3Key", { length: 512 }),
   /** IV (vetor de inicialização) AES-256-GCM em hex */
@@ -50,6 +52,7 @@ export const exams = mysqlTable("exams", {
   /** Status do processamento */
   status: mysqlEnum("status", [
     "received",
+    "pending_download",
     "encrypted",
     "sent",
     "error",
@@ -152,6 +155,14 @@ export const auditLogs = mysqlTable("audit_logs", {
     "admin_viewed_exam",
     "admin_viewed_file",
     "exam_status_changed",
+    // Eventos de conversa WhatsApp (compat. com dados existentes)
+    "conv_file_received",
+    "conv_debounce_start",
+    "conv_debounce_end",
+    "conv_reply_sent",
+    "conv_sim_received",
+    "conv_nao_received",
+    "conv_unknown_text",
   ]).notNull(),
   /** Descrição detalhada */
   description: text("description"),

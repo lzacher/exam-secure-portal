@@ -24,7 +24,7 @@
 
 import { Request, Response, Router } from "express";
 import twilio from "twilio";
-import { processExam } from "./examService";
+import { registerExam } from "./examService";
 import {
   getPatientSession,
   updateExamsPatientName,
@@ -345,10 +345,9 @@ router.post("/twilio", async (req: Request, res: Response) => {
     res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
 
     setImmediate(async () => {
-      // Disparar processExam em paralelo com o debounce.
-      // O processamento (download Twilio + criptografia + S3 + email) é demorado (~10-20s)
-      // e não deve bloquear a resposta ao paciente.
-      const processPromise = processExam({
+      // Registrar exame no banco SEM download (Opção C: download sob demanda).
+      // Apenas salva metadados + URL do Twilio. Rápido (~50ms).
+      const registerPromise = registerExam({
         messageSid: MessageSid,
         from: From,
         body: Body ?? "",
@@ -357,10 +356,10 @@ router.post("/twilio", async (req: Request, res: Response) => {
         numMedia,
         patientName: patientName ?? undefined,
       }, ipAddress)
-        .then((examId) => console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`))
-        .catch((error: any) => console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message));
+        .then((examId) => console.log(`[Webhook v2] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"}) — aguardando download sob demanda`))
+        .catch((error: any) => console.error(`[Webhook v2] Erro ao registrar exame de ${From}:`, error?.message));
 
-      // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com processExam
+      // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com registerExam
       const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
 
       if (!isFirst) {
@@ -401,8 +400,8 @@ router.post("/twilio", async (req: Request, res: Response) => {
         console.error(`[Webhook v2] Erro ao enviar resposta debounce para ${From}:`, err?.message);
       }
 
-      // Aguardar processExam terminar em background (não bloqueia a resposta ao paciente)
-      await processPromise;
+      // Aguardar registerExam terminar em background (não bloqueia a resposta ao paciente)
+      await registerPromise;
     });
 
     return;

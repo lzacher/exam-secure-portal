@@ -1,0 +1,1 @@
+ALTER TABLE `exams` ADD `twilioMediaUrl` varchar(1024);

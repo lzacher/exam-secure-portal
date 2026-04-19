@@ -61,7 +61,8 @@ vi.mock("./db", () => ({
 
 // examService: mock para evitar chamadas reais ao S3, Resend e Twilio
 vi.mock("./examService", () => ({
-  processExam: vi.fn().mockResolvedValue(42),
+  registerExam: vi.fn().mockResolvedValue(42),
+  processExam:  vi.fn().mockResolvedValue(42), // compat
   sendExamEmail: vi.fn().mockResolvedValue(true),
   sendReplyConfirmationEmail: vi.fn().mockResolvedValue(true),
 }));

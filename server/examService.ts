@@ -1,27 +1,28 @@
 /**
- * Serviço de processamento de exames médicos.
+ * Serviço de processamento de exames médicos — Opção C (download sob demanda).
  *
- * Fluxo:
- * 1. Recebe metadados da mídia do Twilio WhatsApp
- * 2. Faz download do arquivo via URL autenticada do Twilio
- * 3. Valida tipo MIME e tamanho
- * 4. Criptografa com AES-256-GCM
- * 5. Faz upload do arquivo criptografado para S3
- * 6. Envia email ao médico (se emailNotificationEnabled = 1)
- * 7. Registra logs de auditoria em cada etapa
+ * Fluxo no webhook (rápido, ~800ms):
+ * 1. Valida tipo MIME
+ * 2. Cria registro no banco com status "received" e salva a URL do Twilio
+ * 3. Retorna imediatamente — SEM download do arquivo
+ *
+ * Fluxo sob demanda (quando médico clica em visualizar/baixar):
+ * 1. Faz download do arquivo via URL autenticada do Twilio
+ * 2. Valida tamanho
+ * 3. Criptografa com AES-256-GCM
+ * 4. Faz upload do arquivo criptografado para S3
+ * 5. Atualiza s3Key, encryptionIv, encryptionTag e status no banco
  */
 
 import axios from "axios";
 import { nanoid } from "nanoid";
-import { Resend } from "resend";
 import { storagePut } from "./storage";
 import { encryptBuffer, decryptBuffer } from "./crypto";
 import {
   createExam,
   updateExam,
-  getDoctorConfig,
   createAuditLog,
-  countExamsByPhone,
+  getExamById,
 } from "./db";
 
 const ACCEPTED_MIME_TYPES = [
@@ -32,9 +33,6 @@ const ACCEPTED_MIME_TYPES = [
 ];
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
-
-// URL base do portal (usada nos links dos e-mails)
-const PORTAL_URL = process.env.PORTAL_URL ?? "https://examportal-ze9lozzd.manus.space";
 
 export interface TwilioMediaPayload {
   messageSid: string;
@@ -48,11 +46,23 @@ export interface TwilioMediaPayload {
 }
 
 /**
- * Processa um exame recebido via WhatsApp.
- * Retorna o ID do exame criado no banco.
+ * Registra um exame recebido via WhatsApp SEM fazer download do arquivo.
+ * Salva apenas os metadados e a URL do Twilio para download posterior.
+ * Status inicial: "received".
+ * Retorna o ID do exame criado.
  */
-export async function processExam(payload: TwilioMediaPayload, ipAddress?: string): Promise<number> {
-  const { messageSid, from, body, mediaUrl, mediaContentType, patientName: nameFromSession } = payload;
+export async function registerExam(
+  payload: TwilioMediaPayload,
+  ipAddress?: string
+): Promise<number> {
+  const {
+    messageSid,
+    from,
+    body,
+    mediaUrl,
+    mediaContentType,
+    patientName: nameFromSession,
+  } = payload;
 
   // ── 1. Validar tipo de arquivo ──────────────────────────────────────────────
   if (!ACCEPTED_MIME_TYPES.includes(mediaContentType)) {
@@ -61,7 +71,7 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     );
   }
 
-  // ── 2. Criar registro inicial no banco ─────────────────────────────────────
+  // ── 2. Criar registro no banco com URL do Twilio ───────────────────────────
   const examId = await createExam({
     patientPhone: from,
     patientName: nameFromSession ?? extractPatientName(body),
@@ -69,22 +79,52 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     mimeType: mediaContentType,
     originalFilename: generateFilename(mediaContentType),
     messageBody: body || null,
+    twilioMediaUrl: mediaUrl,
     status: "received",
   });
 
   await createAuditLog({
     examId,
     action: "exam_received",
-    description: `Exame recebido via WhatsApp de ${from}`,
+    description: `Exame recebido via WhatsApp de ${from}. Arquivo aguardando download sob demanda.`,
     ipAddress,
     metadata: JSON.stringify({ messageSid, mimeType: mediaContentType }),
   });
 
-  try {
-    // ── 3. Download do arquivo via Twilio ─────────────────────────────────────
-    const fileBuffer = await downloadTwilioMedia(mediaUrl);
+  return examId;
+}
 
-    // ── 4. Validar tamanho ────────────────────────────────────────────────────
+/**
+ * Faz o download, criptografia e upload S3 de um exame sob demanda.
+ * Chamado quando o médico clica em visualizar/baixar no Dashboard.
+ * Atualiza s3Key, encryptionIv, encryptionTag e status no banco.
+ */
+export async function processExamOnDemand(
+  examId: number,
+  ipAddress?: string
+): Promise<void> {
+  const exam = await getExamById(examId);
+  if (!exam) throw new Error("Exame não encontrado");
+
+  // Se já foi processado, não faz nada
+  if (exam.s3Key && exam.encryptionIv && exam.encryptionTag) {
+    return;
+  }
+
+  if (!exam.twilioMediaUrl) {
+    throw new Error(
+      "URL do arquivo Twilio não disponível. O exame pode ter sido recebido antes da atualização do sistema."
+    );
+  }
+
+  // Marcar como em processamento
+  await updateExam(examId, { status: "pending_download" });
+
+  try {
+    // ── 1. Download do arquivo via Twilio ─────────────────────────────────────
+    const fileBuffer = await downloadTwilioMedia(exam.twilioMediaUrl);
+
+    // ── 2. Validar tamanho ────────────────────────────────────────────────────
     if (fileBuffer.length > MAX_FILE_SIZE_BYTES) {
       throw new Error(
         `Arquivo muito grande: ${fileBuffer.length} bytes. Máximo: ${MAX_FILE_SIZE_BYTES} bytes.`
@@ -93,116 +133,45 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
 
     await updateExam(examId, { fileSize: fileBuffer.length });
 
-    // ── 5. Criptografar com AES-256-GCM ───────────────────────────────────────
+    // ── 3. Criptografar com AES-256-GCM ───────────────────────────────────────
     const { encryptedBuffer, iv, tag } = encryptBuffer(fileBuffer);
-
-    await updateExam(examId, {
-      encryptionIv: iv,
-      encryptionTag: tag,
-      status: "encrypted",
-    });
 
     await createAuditLog({
       examId,
       action: "exam_encrypted",
-      description: `Arquivo criptografado com AES-256-GCM. Tamanho: ${fileBuffer.length} bytes`,
+      description: `Arquivo criptografado com AES-256-GCM sob demanda. Tamanho: ${fileBuffer.length} bytes`,
       ipAddress,
     });
 
-    // ── 6. Upload para S3 com chave não-enumerável ────────────────────────────
+    // ── 4. Upload para S3 com chave não-enumerável ────────────────────────────
     const s3Key = `exams/${nanoid(32)}-${nanoid(8)}.enc`;
     await storagePut(s3Key, encryptedBuffer, "application/octet-stream");
 
-    await updateExam(examId, { s3Key, status: "encrypted" });
+    // ── 5. Atualizar banco com s3Key e status ─────────────────────────────────
+    await updateExam(examId, {
+      s3Key,
+      encryptionIv: iv,
+      encryptionTag: tag,
+      status: "sent",
+    });
 
     await createAuditLog({
       examId,
       action: "exam_uploaded_s3",
-      description: `Arquivo criptografado armazenado no S3`,
+      description: `Arquivo criptografado armazenado no S3 (download sob demanda)`,
       ipAddress,
       metadata: JSON.stringify({ s3Key }),
     });
-
-    // ── 7. Enviar email ao médico ─────────────────────────────────────────────
-    const config = await getDoctorConfig();
-    if (!config) {
-      throw new Error("Configuração do médico não encontrada. Configure o email de destino.");
-    }
-
-    const patientName = nameFromSession ?? extractPatientName(body) ?? from;
-    const emailEnabled = config.emailNotificationEnabled !== 0;
-
-    if (emailEnabled) {
-      const withAttachment = config.emailAttachmentEnabled !== 0;
-      const previousExams = await countExamsByPhone(from);
-      // previousExams inclui o atual, então exames anteriores = total - 1
-      const previousCount = Math.max(0, previousExams - 1);
-
-      await sendExamEmail({
-        examId,
-        doctorEmail: config.doctorEmail,
-        doctorName: config.doctorName,
-        fromEmail: config.fromEmail,
-        fromName: config.fromName,
-        patientPhone: from,
-        patientName,
-        fileBuffer: withAttachment ? fileBuffer : undefined,
-        mimeType: mediaContentType,
-        filename: generateFilename(mediaContentType),
-        withAttachment,
-        previousExamsCount: previousCount,
-      });
-
-      await updateExam(examId, {
-        status: "sent",
-        sentToEmail: config.doctorEmail,
-        sentAt: new Date(),
-      });
-
-      await createAuditLog({
-        examId,
-        action: "exam_sent_email",
-        description: withAttachment
-          ? `Exame enviado por email (com anexo) para ${config.doctorEmail}`
-          : `Notificação de novo exame enviada por email para ${config.doctorEmail} (sem anexo — visualização pelo Dashboard)`,
-        ipAddress,
-        metadata: JSON.stringify({ doctorEmail: config.doctorEmail, withAttachment }),
-      });
-    } else {
-      // E-mail desativado — apenas atualiza status
-      await updateExam(examId, { status: "sent" });
-      await createAuditLog({
-        examId,
-        action: "exam_sent_email",
-        description: `Notificação por e-mail desativada nas configurações. Exame disponível no Dashboard.`,
-        ipAddress,
-      });
-    }
-
-    // ── 8. Notificação push ao médico ─────────────────────────────────────────
-    if (config.pushNotificationsEnabled) {
-      try {
-        const { notifyOwner } = await import("./_core/notification");
-        await notifyOwner({
-          title: "Novo exame recebido",
-          content: `Exame de ${patientName} recebido via WhatsApp. Acesse o Dashboard para visualizar.`,
-        });
-      } catch (notifErr) {
-        console.warn("[ExamService] Falha ao enviar notificação push:", notifErr);
-      }
-    }
-
-    return examId;
   } catch (error: any) {
     await updateExam(examId, {
       status: "error",
-      errorMessage: error?.message ?? "Erro desconhecido",
+      errorMessage: error?.message ?? "Erro desconhecido ao processar arquivo",
     });
 
     await createAuditLog({
       examId,
       action: "exam_error",
-      description: `Erro ao processar exame: ${error?.message}`,
+      description: `Erro ao processar exame sob demanda: ${error?.message}`,
       ipAddress,
     });
 
@@ -223,311 +192,78 @@ async function downloadTwilioMedia(mediaUrl: string): Promise<Buffer> {
   const response = await axios.get(mediaUrl, {
     responseType: "arraybuffer",
     auth: { username: accountSid, password: authToken },
-    timeout: 30_000,
+    timeout: 60_000,
   });
 
   return Buffer.from(response.data);
 }
 
-interface SendExamEmailParams {
-  examId: number;
-  doctorEmail: string;
-  doctorName: string;
-  fromEmail: string;
-  fromName: string;
-  patientPhone: string;
-  patientName: string;
-  fileBuffer?: Buffer;
-  mimeType: string;
-  filename: string;
-  withAttachment: boolean;
-  previousExamsCount?: number;
-}
-
-async function sendExamEmail(params: SendExamEmailParams): Promise<void> {
-  const resendApiKey = process.env.RESEND_API_KEY;
-  if (!resendApiKey) {
-    throw new Error("[ExamService] RESEND_API_KEY não configurada.");
-  }
-
-  const resend = new Resend(resendApiKey);
-
-  const receivedAt = new Date().toLocaleString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    dateStyle: "full",
-    timeStyle: "short",
-  });
-
-  const emailPayload: any = {
-    from: `${params.fromName} <${params.fromEmail}>`,
-    to: [params.doctorEmail],
-    subject: `[Exame] Novo exame de ${params.patientName} — ${new Date().toLocaleDateString("pt-BR")}`,
-    html: buildExamNotificationHtml({
-      doctorName: params.doctorName,
-      patientName: params.patientName,
-      patientPhone: params.patientPhone,
-      receivedAt,
-      examId: params.examId,
-      withAttachment: params.withAttachment,
-      previousExamsCount: params.previousExamsCount ?? 0,
-    }),
+export function generateFilename(mimeType: string): string {
+  const ext: Record<string, string> = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
   };
-
-  if (params.withAttachment && params.fileBuffer) {
-    emailPayload.attachments = [
-      {
-        filename: params.filename,
-        content: params.fileBuffer,
-      },
-    ];
-  }
-
-  const { error } = await resend.emails.send(emailPayload);
-
-  if (error) {
-    throw new Error(`[ExamService] Falha ao enviar email via Resend: ${error.message}`);
-  }
+  const extension = ext[mimeType] ?? "bin";
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  return `exame-${timestamp}.${extension}`;
 }
 
-/**
- * Envia e-mail de confirmação ao médico após responder ao paciente.
- */
-export async function sendReplyConfirmationEmail(params: {
-  examId: number;
-  doctorEmail: string;
-  doctorName: string;
-  fromEmail: string;
-  fromName: string;
-  patientName: string;
-  patientPhone: string;
-  replyText: string;
-}): Promise<void> {
-  const resendApiKey = process.env.RESEND_API_KEY;
-  if (!resendApiKey) return; // silencioso se não configurado
-
-  const resend = new Resend(resendApiKey);
-
-  const repliedAt = new Date().toLocaleString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    dateStyle: "full",
-    timeStyle: "short",
-  });
-
-  const examUrl = `${PORTAL_URL}/dashboard`;
-
-  const html = `
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="font-family: Arial, sans-serif; background: #f5f7fa; margin: 0; padding: 20px;">
-  <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-    <div style="background: #065f46; padding: 24px; text-align: center;">
-      <h1 style="color: #fff; margin: 0; font-size: 20px;">✓ Resposta Enviada ao Paciente</h1>
-      <p style="color: #a7f3d0; margin: 4px 0 0; font-size: 13px;">Portal Seguro de Exames</p>
-    </div>
-    <div style="padding: 28px;">
-      <p style="color: #374151; font-size: 15px;">Dr(a). <strong>${params.doctorName}</strong>,</p>
-      <p style="color: #374151; font-size: 15px;">Sua resposta ao paciente foi enviada com sucesso via WhatsApp.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
-        <tr style="background: #f0fdf4;">
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600; width: 40%;">Paciente</td>
-          <td style="padding: 10px 14px; color: #111827;">${params.patientName}</td>
-        </tr>
-        <tr>
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Telefone</td>
-          <td style="padding: 10px 14px; color: #111827;">${params.patientPhone}</td>
-        </tr>
-        <tr style="background: #f0fdf4;">
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Respondido em</td>
-          <td style="padding: 10px 14px; color: #111827;">${repliedAt}</td>
-        </tr>
-        <tr>
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">ID do Exame</td>
-          <td style="padding: 10px 14px; color: #111827;">#${params.examId}</td>
-        </tr>
-      </table>
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; margin: 16px 0;">
-        <p style="margin: 0 0 8px; color: #6b7280; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Texto da resposta enviada</p>
-        <p style="margin: 0; color: #1e293b; font-size: 14px; line-height: 1.6;">${params.replyText.replace(/\n/g, "<br>")}</p>
-      </div>
-      <div style="text-align: center; margin-top: 24px;">
-        <a href="${examUrl}" style="display: inline-block; background: #1e40af; color: #fff; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;">Abrir Dashboard</a>
-      </div>
-    </div>
-    <div style="background: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #e5e7eb;">
-      <p style="margin: 0; color: #9ca3af; font-size: 12px;">Portal Seguro de Exames — Transmissão protegida por AES-256-GCM</p>
-    </div>
-  </div>
-</body>
-</html>`.trim();
-
-  const { error } = await resend.emails.send({
-    from: `${params.fromName} <${params.fromEmail}>`,
-    to: [params.doctorEmail],
-    subject: `[Confirmação] Resposta enviada a ${params.patientName} — Exame #${params.examId}`,
-    html,
-  });
-
-  if (error) {
-    console.warn(`[ExamService] Falha ao enviar e-mail de confirmação: ${error.message}`);
-  }
-}
-
-function buildExamNotificationHtml(params: {
-  doctorName: string;
-  patientName: string;
-  patientPhone: string;
-  receivedAt: string;
-  examId: number;
-  withAttachment: boolean;
-  previousExamsCount: number;
-}): string {
-  const examUrl = `${PORTAL_URL}/dashboard`;
-
-  const actionText = params.withAttachment
-    ? "Um novo exame foi recebido via WhatsApp e está disponível em anexo neste e-mail."
-    : `Um novo exame foi recebido via WhatsApp. Clique no botão abaixo para visualizá-lo no Dashboard.`;
-
-  const historyNote = params.previousExamsCount > 0
-    ? `<p style="color: #6b7280; font-size: 13px; margin: 0 0 16px;">Este paciente já enviou <strong>${params.previousExamsCount}</strong> exame(s) anteriormente.</p>`
-    : "";
-
-  return `
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="font-family: Arial, sans-serif; background: #f5f7fa; margin: 0; padding: 20px;">
-  <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-    <div style="background: #1e40af; padding: 24px; text-align: center;">
-      <h1 style="color: #fff; margin: 0; font-size: 20px;">Portal Seguro de Exames</h1>
-      <p style="color: #bfdbfe; margin: 4px 0 0; font-size: 13px;">Transmissão segura conforme LGPD</p>
-    </div>
-    <div style="padding: 28px;">
-      <p style="color: #374151; font-size: 15px;">Dr(a). <strong>${params.doctorName}</strong>,</p>
-      <p style="color: #374151; font-size: 15px;">${actionText}</p>
-      ${historyNote}
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
-        <tr style="background: #f0f9ff;">
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600; width: 40%;">Paciente</td>
-          <td style="padding: 10px 14px; color: #111827;">${params.patientName}</td>
-        </tr>
-        <tr>
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Telefone</td>
-          <td style="padding: 10px 14px; color: #111827;">${params.patientPhone}</td>
-        </tr>
-        <tr style="background: #f0f9ff;">
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">Recebido em</td>
-          <td style="padding: 10px 14px; color: #111827;">${params.receivedAt}</td>
-        </tr>
-        <tr>
-          <td style="padding: 10px 14px; color: #6b7280; font-weight: 600;">ID do Exame</td>
-          <td style="padding: 10px 14px; color: #111827;">#${params.examId}</td>
-        </tr>
-      </table>
-      <div style="text-align: center; margin: 24px 0;">
-        <a href="${examUrl}" style="display: inline-block; background: #1e40af; color: #fff; padding: 12px 28px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;">Abrir Dashboard</a>
-      </div>
-      <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 4px; margin-top: 16px;">
-        <p style="margin: 0; color: #92400e; font-size: 13px;">
-          <strong>Aviso de Segurança (LGPD):</strong> Dados de saúde protegidos pela Lei Geral de Proteção de Dados (Lei 13.709/2018). Trate com sigilo médico.
-        </p>
-      </div>
-    </div>
-    <div style="background: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #e5e7eb;">
-      <p style="margin: 0; color: #9ca3af; font-size: 12px;">Portal Seguro de Exames — Transmissão protegida por AES-256-GCM</p>
-    </div>
-  </div>
-</body>
-</html>`.trim();
-}
-
-function extractPatientName(messageBody: string): string | undefined {
-  if (!messageBody) return undefined;
-  const match = messageBody.match(/(?:nome|paciente|patient):\s*([^\n,]+)/i);
-  return match?.[1]?.trim();
-}
-
-function generateFilename(mimeType: string): string {
-  const ext =
-    mimeType === "application/pdf"
-      ? "pdf"
-      : mimeType === "image/png"
-      ? "png"
-      : "jpg";
-  const date = new Date().toISOString().split("T")[0];
-  return `exame-${date}-${nanoid(6)}.${ext}`;
-}
-
-/**
- * Reenvia um exame já armazenado no S3 por email (com anexo).
- */
-export async function resendExamEmail(examId: number, performedBy?: string): Promise<void> {
-  const { getExamById, createAuditLog, updateExam, getDoctorConfig } = await import("./db");
-  const exam = await getExamById(examId);
-  if (!exam) throw new Error("Exame não encontrado");
-  if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-    throw new Error("Arquivo do exame não disponível para reenvio");
-  }
-
-  const config = await getDoctorConfig();
-  if (!config) throw new Error("Configuração do médico não encontrada");
-
-  const { storageGet } = await import("./storage");
-  const { url } = await storageGet(exam.s3Key);
-  const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
-  const encryptedBuffer = Buffer.from(response.data);
-  const fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
-
-  await sendExamEmail({
-    examId,
-    doctorEmail: config.doctorEmail,
-    doctorName: config.doctorName,
-    fromEmail: config.fromEmail,
-    fromName: config.fromName,
-    patientPhone: exam.patientPhone,
-    patientName: exam.patientName ?? exam.patientPhone,
-    fileBuffer,
-    mimeType: exam.mimeType,
-    filename: exam.originalFilename ?? generateFilename(exam.mimeType),
-    withAttachment: true,
-    previousExamsCount: 0,
-  });
-
-  await updateExam(examId, {
-    status: "sent",
-    sentToEmail: config.doctorEmail,
-    sentAt: new Date(),
-  });
-
-  await createAuditLog({
-    examId,
-    action: "exam_resent_email",
-    description: `Exame reenviado por email (com anexo) para ${config.doctorEmail}`,
-    performedBy,
-    metadata: JSON.stringify({ doctorEmail: config.doctorEmail }),
-  });
+export function extractPatientName(body: string): string | undefined {
+  if (!body) return undefined;
+  const match = body.match(/(?:meu nome[:\s]+|sou[:\s]+|nome[:\s]+)([A-Za-zÀ-ÿ\s]{2,50})/i);
+  return match?.[1]?.trim() || undefined;
 }
 
 /**
  * Obtém o arquivo descriptografado do S3 para visualização no Dashboard.
+ * Se o arquivo ainda não foi processado (s3Key = null), chama processExamOnDemand primeiro.
  */
-export async function getExamFileBuffer(examId: number): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
-  const { getExamById } = await import("./db");
+export async function getExamFileBuffer(
+  examId: number,
+  ipAddress?: string
+): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
+  // Processar sob demanda se necessário
   const exam = await getExamById(examId);
   if (!exam) throw new Error("Exame não encontrado");
+
   if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-    throw new Error("Arquivo do exame não disponível");
+    // Processar sob demanda
+    await processExamOnDemand(examId, ipAddress);
+  }
+
+  // Buscar exame atualizado após processamento
+  const updatedExam = await getExamById(examId);
+  if (!updatedExam) throw new Error("Exame não encontrado após processamento");
+  if (!updatedExam.s3Key || !updatedExam.encryptionIv || !updatedExam.encryptionTag) {
+    throw new Error("Arquivo do exame não disponível após processamento");
   }
 
   const { storageGet } = await import("./storage");
-  const { url } = await storageGet(exam.s3Key);
+  const { url } = await storageGet(updatedExam.s3Key);
   const response = await axios.get(url, { responseType: "arraybuffer", timeout: 30_000 });
   const encryptedBuffer = Buffer.from(response.data);
-  const buffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
+  const buffer = decryptBuffer(
+    encryptedBuffer,
+    updatedExam.encryptionIv,
+    updatedExam.encryptionTag
+  );
 
   return {
     buffer,
-    mimeType: exam.mimeType,
-    filename: exam.originalFilename ?? generateFilename(exam.mimeType),
+    mimeType: updatedExam.mimeType,
+    filename: updatedExam.originalFilename ?? generateFilename(updatedExam.mimeType),
   };
+}
+
+/**
+ * @deprecated Use registerExam + processExamOnDemand (Opção C) em vez disso.
+ * Mantido para compatibilidade com testes existentes.
+ */
+export async function processExam(
+  payload: TwilioMediaPayload,
+  ipAddress?: string
+): Promise<number> {
+  return registerExam(payload, ipAddress);
 }

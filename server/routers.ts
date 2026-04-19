@@ -20,7 +20,7 @@ import {
   updateExam,
   upsertDoctorConfig,
 } from "./db";
-import { resendExamEmail, sendReplyConfirmationEmail } from "./examService";
+import { processExamOnDemand } from "./examService";
 import { runCleanupJob } from "./cron";
 import { storageGet } from "./storage";
 import { decryptBuffer } from "./crypto";
@@ -127,10 +127,34 @@ export const appRouter = router({
     getFileData: adminProcedure
       .input(z.object({ id: z.number() }))
       .query(async ({ input, ctx }) => {
-        const exam = await getExamById(input.id);
+        let exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
+
+        // Se o arquivo ainda não foi processado (Opção C: download sob demanda)
         if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível (arquivo já removido ou processamento pendente)." });
+          if (!exam.twilioMediaUrl) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Arquivo do exame não disponível (arquivo removido ou URL Twilio expirada).",
+            });
+          }
+          // Processar sob demanda: download + criptografia + S3
+          try {
+            await processExamOnDemand(input.id, ctx.req.ip);
+          } catch (err: any) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: `Erro ao processar arquivo: ${err?.message ?? "Erro desconhecido"}`,
+            });
+          }
+          // Recarregar exame após processamento
+          exam = await getExamById(input.id);
+          if (!exam || !exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Falha ao processar arquivo do exame.",
+            });
+          }
         }
 
         const { url } = await storageGet(exam.s3Key);
@@ -189,25 +213,6 @@ export const appRouter = router({
           ipAddress: ctx.req.ip,
           metadata: JSON.stringify({ patientPhone: exam.patientPhone }),
         });
-
-        // Enviar e-mail de confirmação ao médico (silencioso em caso de falha)
-        try {
-          const config = await getDoctorConfig();
-          if (config && config.emailNotificationEnabled !== 0) {
-            await sendReplyConfirmationEmail({
-              examId: input.id,
-              doctorEmail: config.doctorEmail,
-              doctorName: config.doctorName,
-              fromEmail: config.fromEmail,
-              fromName: config.fromName,
-              patientName: exam.patientName ?? exam.patientPhone,
-              patientPhone: exam.patientPhone,
-              replyText: input.message,
-            });
-          }
-        } catch (emailErr) {
-          console.warn("[routers] Falha ao enviar e-mail de confirmação de resposta:", emailErr);
-        }
 
         return { success: true };
       }),
@@ -269,13 +274,6 @@ export const appRouter = router({
       .mutation(async () => {
         const count = await runCleanupJob();
         return { success: true, deleted: count };
-      }),
-
-    resend: adminProcedure
-      .input(z.object({ id: z.number() }))
-      .mutation(async ({ input, ctx }) => {
-        await resendExamEmail(input.id, ctx.user.email ?? ctx.user.openId);
-        return { success: true };
       }),
 
     stats: adminProcedure.query(async () => {

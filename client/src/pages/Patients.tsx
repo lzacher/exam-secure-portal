@@ -120,9 +120,15 @@ function ExamRow({ exam, onRefetch }: {
   );
 
   const isDeleted = !!exam.deletedAt;
+  // Exame aguardando download sob demanda (Opção C): s3Key é null mas twilioMediaUrl existe
+  const isPendingDownload = !exam.s3Key && !isDeleted && !!exam.twilioMediaUrl;
+  const [loadingMessage, setLoadingMessage] = useState("");
 
   async function handleView() {
     setLoadingFile(true);
+    if (isPendingDownload) {
+      setLoadingMessage("Processando arquivo... (pode levar até 30s na primeira vez)");
+    }
     try {
       const result = await utils.exams.getFileData.fetch({ id: exam.id });
       setFileData(result);
@@ -132,11 +138,15 @@ function ExamRow({ exam, onRefetch }: {
       toast.error(e.message ?? "Erro ao carregar arquivo.");
     } finally {
       setLoadingFile(false);
+      setLoadingMessage("");
     }
   }
 
   async function handleDownload() {
     setLoadingFile(true);
+    if (isPendingDownload) {
+      setLoadingMessage("Processando arquivo... (pode levar até 30s na primeira vez)");
+    }
     try {
       const result = await utils.exams.getFileData.fetch({ id: exam.id });
       const byteChars = atob(result.base64);
@@ -154,6 +164,7 @@ function ExamRow({ exam, onRefetch }: {
       toast.error(e.message ?? "Erro ao baixar arquivo.");
     } finally {
       setLoadingFile(false);
+      setLoadingMessage("");
     }
   }
 
@@ -180,6 +191,15 @@ function ExamRow({ exam, onRefetch }: {
           </p>
           {isDeleted && (
             <p className="text-xs text-orange-500 mt-0.5">Arquivo removido</p>
+          )}
+          {isPendingDownload && !loadingFile && (
+            <p className="text-xs text-amber-600 mt-0.5">Ag. download — clique para processar</p>
+          )}
+          {loadingMessage && (
+            <p className="text-xs text-blue-600 mt-0.5 flex items-center gap-1">
+              <Loader2 className="h-3 w-3 animate-spin inline" />
+              {loadingMessage}
+            </p>
           )}
         </div>
 
