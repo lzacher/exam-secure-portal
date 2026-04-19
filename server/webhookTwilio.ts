@@ -10,7 +10,8 @@
  * Novidades em relação ao v1:
  *   - Coleta CPF após o nome para desambiguação de identidade
  *   - Validação síncrona de formato e tamanho ANTES de responder ao paciente
- *   - Pergunta "há mais arquivos?" após cada recebimento
+ *   - Resposta imediata via TwiML a cada arquivo (sem debounce)
+ *   - Pergunta "á mais arquivos?" após cada recebimento
  *   - Estados SIM/NÃO para agrupamento de múltiplos arquivos em sessão
  *   - Encerramento automático de sessão por timeout (30 min)
  *   - Limite de 3 tentativas de CPF inválido
@@ -39,74 +40,6 @@ const router = Router();
 const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
 const MAX_CPF_ATTEMPTS    = 3;
 const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-const DEBOUNCE_MS         = 1500; // 1,5 segundos de janela para agrupamento de arquivos simultâneos
-
-// ── Debounce por telefone ───────────────────────────────────────────────────────────────────────────
-
-/**
- * Mapa de timers de debounce por número de telefone.
- * Quando o paciente envia múltiplos arquivos de uma vez, o WhatsApp dispara
- * uma chamada de webhook por arquivo. O debounce agrupa todas as chegadas
- * dentro de DEBOUNCE_MS e envia apenas UMA resposta consolidada.
- */
-interface DebounceEntry {
-  timer: ReturnType<typeof setTimeout>;
-  count: number;          // quantos arquivos chegaram na janela
-  patientName: string | null;
-  doctorName: string;
-  resolve: () => void;    // resolve a promessa do primeiro arquivo
-}
-
-const debounceMap = new Map<string, DebounceEntry>();
-
-/**
- * Registra a chegada de um arquivo para um número de telefone.
- * Retorna uma promessa que resolve após DEBOUNCE_MS de silêncio.
- * O campo `isFirst` indica se este é o primeiro arquivo da janela
- * (apenas o primeiro deve enviar a resposta consolidada).
- */
-function registerFileArrival(
-  phone: string,
-  patientName: string | null,
-  doctorName: string
-): Promise<{ isFirst: boolean; totalCount: () => number }> {
-  return new Promise((resolve) => {
-    const existing = debounceMap.get(phone);
-
-    if (existing) {
-      // Já há uma janela aberta: incrementar contador e reiniciar timer
-      clearTimeout(existing.timer);
-      existing.count += 1;
-      existing.timer = setTimeout(() => {
-        debounceMap.delete(phone);
-        existing.resolve();
-      }, DEBOUNCE_MS);
-      // Este arquivo não é o primeiro — não envia resposta
-      resolve({ isFirst: false, totalCount: () => existing.count });
-    } else {
-      // Primeira chegada: criar entrada no mapa
-      let resolveFirst: () => void;
-      const firstPromise = new Promise<void>((r) => { resolveFirst = r; });
-
-      const entry: DebounceEntry = {
-        count: 1,
-        patientName,
-        doctorName,
-        resolve: resolveFirst!,
-        timer: setTimeout(() => {
-          debounceMap.delete(phone);
-          resolveFirst();
-        }, DEBOUNCE_MS),
-      };
-      debounceMap.set(phone, entry);
-
-      // O primeiro arquivo aguarda o debounce e depois envia a resposta
-      firstPromise.then(() => {
-        resolve({ isFirst: true, totalCount: () => entry.count });
-      });
-    }
-  });
-}
 
 // ── Utilitários ────────────────────────────────────────────────────────────────
 
@@ -339,69 +272,36 @@ router.post("/twilio", async (req: Request, res: Response) => {
       return;
     }
 
-    // ── Arquivo válido: resposta vazia imediata + debounce para mensagem consolidada ─────
-    // O Twilio exige resposta em < 15s. Respondemos vazio agora e enviamos a
-    // mensagem ao paciente via Twilio REST API após o debounce.
-    res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+    // ── Arquivo válido: resposta imediata via TwiML (sem debounce) ─────────────────────────────────
+    // Cada arquivo recebido gera uma resposta imediata com a pergunta "deseja enviar mais?".
+    // O registro no banco ocorre em background (setImmediate) sem bloquear a resposta.
+    const novoContador = examsInSession + 1;
+    const greeting = patientName ? `, ${patientName}` : "";
 
+    // Responder imediatamente via TwiML
+    res.send(twiml(
+      `✅ Exame recebido com sucesso${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
+    ));
+
+    // Registrar exame e atualizar sessão em background
     setImmediate(async () => {
-      // Registrar exame no banco SEM download (Opção C: download sob demanda).
-      // Apenas salva metadados + URL do Twilio. Rápido (~50ms).
-      const registerPromise = registerExam({
-        messageSid: MessageSid,
-        from: From,
-        body: Body ?? "",
-        mediaUrl: MediaUrl0,
-        mediaContentType: MediaContentType0,
-        numMedia,
-        patientName: patientName ?? undefined,
-      }, ipAddress)
-        .then((examId) => console.log(`[Webhook v2] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"}) — aguardando download sob demanda`))
-        .catch((error: any) => console.error(`[Webhook v2] Erro ao registrar exame de ${From}:`, error?.message));
-
-      // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com registerExam
-      const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
-
-      if (!isFirst) {
-        // Arquivo secundário: apenas atualizar contador no banco e sair
-        const novoContador = examsInSession + totalCount();
-        await upsertPatientSession(From, {
+      await Promise.all([
+        registerExam({
+          messageSid: MessageSid,
+          from: From,
+          body: Body ?? "",
+          mediaUrl: MediaUrl0,
+          mediaContentType: MediaContentType0,
+          numMedia,
+          patientName: patientName ?? undefined,
+        }, ipAddress)
+          .then((examId) => console.log(`[Webhook v2] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"}) — aguardando download sob demanda`))
+          .catch((error: any) => console.error(`[Webhook v2] Erro ao registrar exame de ${From}:`, error?.message)),
+        upsertPatientSession(From, {
           sessionState: "waiting_more",
           examsInSession: novoContador,
-        } as any);
-        return;
-      }
-
-      // Primeiro arquivo: após debounce (1,5s), enviar mensagem consolidada via REST API
-      const total = totalCount();
-      const novoContador = examsInSession + total;
-      await upsertPatientSession(From, {
-        sessionState: "waiting_more",
-        examsInSession: novoContador,
-      } as any);
-
-      const greeting = patientName ? `, ${patientName}` : "";
-      const quantidadeTexto = total === 1
-        ? "Exame recebido com sucesso"
-        : `${total} exames recebidos com sucesso`;
-
-      try {
-        const twilioClient = twilio(
-          process.env.TWILIO_ACCOUNT_SID,
-          process.env.TWILIO_AUTH_TOKEN
-        );
-        await twilioClient.messages.create({
-          from: process.env.TWILIO_WHATSAPP_FROM,
-          to: From,
-          body: `✅ ${quantidadeTexto}${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`,
-        });
-        console.log(`[Webhook v2] Resposta debounce enviada para ${From}: ${total} arquivo(s)`);
-      } catch (err: any) {
-        console.error(`[Webhook v2] Erro ao enviar resposta debounce para ${From}:`, err?.message);
-      }
-
-      // Aguardar registerExam terminar em background (não bloqueia a resposta ao paciente)
-      await registerPromise;
+        } as any),
+      ]);
     });
 
     return;

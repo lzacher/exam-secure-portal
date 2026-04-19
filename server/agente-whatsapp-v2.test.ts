@@ -375,12 +375,10 @@ describe("Agente v2 — Paciente já cadastrado", () => {
   it("processa arquivo PDF válido, confirma recebimento e pergunta se há mais", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    // v2 + debounce: webhook retorna TwiML vazio imediatamente;
-    // a mensagem de confirmação é enviada via REST API após janela de debounce.
+    // Sem debounce: resposta imediata via TwiML com confirmação e pergunta "deseja mais?"
     expect(res.text).toMatch(/<Response\s*\/?>/i);
-    expect(res.text).not.toMatch(/<Message>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
     // registerExam deve ter sido agendado (via setImmediate) — Opção C: sem download no webhook
-    // Aguardar microtasks para que setImmediate seja executado
     await new Promise((r) => setImmediate(r));
     expect(registerExam).toHaveBeenCalled();
   });
@@ -388,17 +386,17 @@ describe("Agente v2 — Paciente já cadastrado", () => {
   it("processa arquivo JPG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/jpeg");
     expect(res.status).toBe(200);
-    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    // Sem debounce: resposta imediata via TwiML
     expect(res.text).toMatch(/<Response\s*\/?>/i);
-    expect(res.text).not.toMatch(/<Message>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 
   it("processa arquivo PNG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/png");
     expect(res.status).toBe(200);
-    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    // Sem debounce: resposta imediata via TwiML
     expect(res.text).toMatch(/<Response\s*\/?>/i);
-    expect(res.text).not.toMatch(/<Message>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 });
 
@@ -443,9 +441,9 @@ describe("Agente v2 — Validação de arquivo (síncrona, antes de responder)",
   it("aceita arquivo PDF exatamente no limite de 10 MB", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf", 10 * 1024 * 1024);
     expect(res.status).toBe(200);
-    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    // Sem debounce: resposta imediata via TwiML
     expect(res.text).toMatch(/<Response\s*\/?>/i);
-    expect(res.text).not.toMatch(/<Message>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 });
 
@@ -505,9 +503,9 @@ describe("Agente v2 — Gestão de sessão: múltiplos arquivos", () => {
     vi.mocked(getPatientSession).mockResolvedValue(sessaoAguardandoMais(1));
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    // v2 + debounce: TwiML vazio imediato; confirmação via REST API após debounce
+    // Sem debounce: resposta imediata via TwiML com confirmação
     expect(res.text).toMatch(/<Response\s*\/?>/i);
-    expect(res.text).not.toMatch(/<Message>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
     // Aguardar setImmediate para que o processamento em background seja iniciado
     await new Promise((r) => setImmediate(r));
     // registerExam deve ter sido chamado (Opção C: sem download no webhook)
