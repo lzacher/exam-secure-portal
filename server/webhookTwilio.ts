@@ -363,19 +363,22 @@ router.post("/twilio", async (req: Request, res: Response) => {
     console.log(`[TIMING] ⏱ T+0ms — Webhook recebido de ${From} (${MediaContentType0}, ${numMedia} arquivo(s))`);
     logConversation({ action: "conv_file_received", phone: From, ipAddress, description: `Arquivo válido recebido: ${mimeType}, ${Math.round(fileSize / 1024)} KB` });
 
-    // Salvar estado waiting_more IMEDIATAMENTE (antes do debounce e da chamada REST).
-    // Isso garante que qualquer texto enviado pelo paciente enquanto aguarda a confirmação
-    // seja tratado corretamente como estado waiting_more, evitando condição de corrida.
-    await upsertPatientSession(From, {
-      sessionState: "waiting_more",
-      examsInSession: examsInSession + 1,
-    } as any);
-
+    // Responder ao Twilio IMEDIATAMENTE — sem nenhum await antes do res.send.
+    // O Twilio exige resposta em < 15s. Qualquer await (banco, rede) antes do res.send
+    // pode causar timeout e o Twilio reenviar o webhook, criando loop.
     res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-    console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — TwiML vazio enviado ao Twilio (estado=waiting_more salvo)`);
+    console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — TwiML vazio enviado ao Twilio (sem await)`);
 
     setImmediate(async () => {
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — setImmediate iniciado`);
+
+      // Salvar estado waiting_more ANTES do debounce para evitar condição de corrida.
+      // Se o paciente enviar texto durante o debounce, o estado já estará correto.
+      await upsertPatientSession(From, {
+        sessionState: "waiting_more",
+        examsInSession: examsInSession + 1,
+      } as any);
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Estado waiting_more salvo no banco`);
 
       // Opção C: registerExam é instantâneo (só salva metadados + URL Twilio, sem download).
       // O download acontece sob demanda quando o médico clica em baixar no Dashboard.
