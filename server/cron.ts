@@ -1,15 +1,22 @@
 /**
  * Cron jobs do Portal Seguro de Exames.
  *
- * Atualmente registrado:
+ * Jobs registrados:
+ * - autoDownloadPendingExams: a cada 5 minutos, baixa exames com status=pending_download
+ *   criados há mais de 30 minutos (antes que a URL do Twilio expire em ~4h).
  * - cleanupCompletedExams: executa diariamente às 03:00 (horário de Brasília)
  *   e deleta arquivos S3 de exames concluídos há mais de N dias (configurável).
  */
 
-import { getDoctorConfig, listExamsForCleanup, deleteExamFile } from "./db";
+import { getDoctorConfig, listExamsForCleanup, deleteExamFile, listPendingDownloadExams, updateExam, createAuditLog } from "./db";
+import { processExamOnDemand } from "./examService";
+
+const AUTO_DOWNLOAD_INTERVAL_MS = 5 * 60 * 1000;  // 5 minutos
+const AUTO_DOWNLOAD_AFTER_MINUTES = 30;            // baixar após 30min do envio
 
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
 let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+let autoDownloadTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
  * Faz um ping no próprio servidor para evitar hibernação (cold start).
@@ -41,6 +48,57 @@ function msUntilNextRun(targetHour = 3, targetMinute = 0): number {
     next.setDate(next.getDate() + 1);
   }
   return next.getTime() - now.getTime();
+}
+
+/**
+ * Executa o download automático de exames com status=pending_download
+ * criados há mais de AUTO_DOWNLOAD_AFTER_MINUTES minutos.
+ * Em caso de falha, marca o exame como 'failed' com mensagem de erro.
+ * Retorna a quantidade de exames processados com sucesso.
+ */
+export async function runAutoDownloadJob(): Promise<{ success: number; failed: number }> {
+  const pending = await listPendingDownloadExams(AUTO_DOWNLOAD_AFTER_MINUTES);
+
+  if (pending.length === 0) {
+    console.log(`[Cron] AutoDownload: nenhum exame pendente há mais de ${AUTO_DOWNLOAD_AFTER_MINUTES} minutos.`);
+    return { success: 0, failed: 0 };
+  }
+
+  console.log(`[Cron] AutoDownload: processando ${pending.length} exame(s) pendente(s)...`);
+
+  let success = 0;
+  let failed = 0;
+
+  for (const exam of pending) {
+    try {
+      // Marcar como auto_downloading para evitar processamento duplo
+      await updateExam(exam.id, { status: "auto_downloading" });
+
+      await processExamOnDemand(exam.id);
+      success++;
+      console.log(`[Cron] AutoDownload: exame #${exam.id} (${exam.patientName ?? exam.patientPhone}) processado com sucesso.`);
+    } catch (err: any) {
+      failed++;
+      const errorMsg = err?.message ?? "Erro desconhecido no download automático";
+      console.error(`[Cron] AutoDownload: falha no exame #${exam.id} (${exam.patientName ?? exam.patientPhone}): ${errorMsg}`);
+
+      // Marcar como failed com mensagem de erro para exibir no dashboard
+      await updateExam(exam.id, {
+        status: "failed",
+        errorMessage: `Download automático falhou: ${errorMsg}`,
+      }).catch(() => {});
+
+      await createAuditLog({
+        examId: exam.id,
+        action: "exam_error",
+        description: `Download automático falhou para ${exam.patientName ?? exam.patientPhone}: ${errorMsg}`,
+        metadata: JSON.stringify({ phone: exam.patientPhone, patientName: exam.patientName }),
+      }).catch(() => {});
+    }
+  }
+
+  console.log(`[Cron] AutoDownload concluído: ${success} sucesso(s), ${failed} falha(s).`);
+  return { success, failed };
 }
 
 /**
@@ -100,11 +158,23 @@ function scheduleNextCleanup() {
 }
 
 /**
- * Inicia o cron de limpeza automática.
+ * Inicia todos os cron jobs.
  * Deve ser chamado uma vez na inicialização do servidor.
  */
 export function startCronJobs(port = 3000) {
   console.log("[Cron] Iniciando jobs agendados...");
+
+  // Job de download automático: a cada 5 minutos
+  autoDownloadTimer = setInterval(async () => {
+    try {
+      await runAutoDownloadJob();
+    } catch (err) {
+      console.error("[Cron] Erro inesperado no job de download automático:", err);
+    }
+  }, AUTO_DOWNLOAD_INTERVAL_MS);
+  console.log(`[Cron] AutoDownload agendado a cada ${AUTO_DOWNLOAD_INTERVAL_MS / 60000} minutos (exames pendentes há >${AUTO_DOWNLOAD_AFTER_MINUTES}min).`);
+
+  // Job de limpeza diária: às 03:00 BRT
   scheduleNextCleanup();
 
   // Keep-alive: ping a cada 4 minutos para evitar hibernação do servidor
@@ -117,6 +187,10 @@ export function startCronJobs(port = 3000) {
  * Para todos os cron jobs (útil em testes).
  */
 export function stopCronJobs() {
+  if (autoDownloadTimer) {
+    clearInterval(autoDownloadTimer);
+    autoDownloadTimer = null;
+  }
   if (cleanupTimer) {
     clearTimeout(cleanupTimer);
     cleanupTimer = null;

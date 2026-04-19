@@ -121,7 +121,9 @@ function ExamRow({ exam, onRefetch }: {
 
   const isDeleted = !!exam.deletedAt;
   // Exame aguardando download sob demanda (Opção C): s3Key é null mas twilioMediaUrl existe
-  const isPendingDownload = !exam.s3Key && !isDeleted && !!exam.twilioMediaUrl;
+  const isPendingDownload = !exam.s3Key && !isDeleted && !!exam.twilioMediaUrl && exam.status !== "failed";
+  // Exame com falha no download automático
+  const isFailed = exam.status === "failed";
   const [loadingMessage, setLoadingMessage] = useState("");
 
   async function handleView() {
@@ -191,6 +193,27 @@ function ExamRow({ exam, onRefetch }: {
           </p>
           {isDeleted && (
             <p className="text-xs text-orange-500 mt-0.5">Arquivo removido</p>
+          )}
+          {isFailed && (
+            <div className="mt-1 flex flex-col gap-0.5">
+              <p className="text-xs font-semibold text-red-600 flex items-center gap-1">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                Falha no download automático
+              </p>
+              <p className="text-xs text-red-500">
+                Entre em contato com o paciente e solicite o reenvio do arquivo.
+              </p>
+              {(exam.patientName || exam.patientPhone) && (
+                <p className="text-xs text-red-400 font-mono">
+                  {exam.patientName ? `${exam.patientName} — ` : ""}{formatPhone(exam.patientPhone)}
+                </p>
+              )}
+              {exam.errorMessage && (
+                <p className="text-xs text-muted-foreground italic truncate" title={exam.errorMessage}>
+                  {exam.errorMessage}
+                </p>
+              )}
+            </div>
           )}
           {isPendingDownload && !loadingFile && (
             <p className="text-xs text-amber-600 mt-0.5">Ag. download — clique para processar</p>

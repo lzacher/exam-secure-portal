@@ -349,3 +349,22 @@ export async function listExamsForCleanup(olderThanDays: number) {
       )
     );
 }
+
+/**
+ * Lista exames com status=pending_download criados há mais de N minutos.
+ * Usado pelo cron de download automático.
+ */
+export async function listPendingDownloadExams(olderThanMinutes: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
+  return db
+    .select()
+    .from(exams)
+    .where(
+      and(
+        eq(exams.status, "pending_download"),
+        lt(exams.createdAt, cutoff)
+      )
+    );
+}
