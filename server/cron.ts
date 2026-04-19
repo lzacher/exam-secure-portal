@@ -9,6 +9,25 @@
 import { getDoctorConfig, listExamsForCleanup, deleteExamFile } from "./db";
 
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Faz um ping no próprio servidor para evitar hibernação (cold start).
+ * Chamado a cada 4 minutos pelo keep-alive.
+ */
+async function pingServer(port: number): Promise<void> {
+  try {
+    const url = `http://localhost:${port}/api/trpc/system.health?input=${encodeURIComponent(JSON.stringify({ json: { timestamp: Date.now() } }))}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      console.log(`[KeepAlive] Ping OK — servidor ativo (${new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })})`);
+    } else {
+      console.warn(`[KeepAlive] Ping retornou status ${res.status}`);
+    }
+  } catch (err) {
+    console.warn('[KeepAlive] Ping falhou:', (err as Error).message);
+  }
+}
 
 /**
  * Calcula os milissegundos até o próximo horário alvo (hora local do servidor).
@@ -84,9 +103,14 @@ function scheduleNextCleanup() {
  * Inicia o cron de limpeza automática.
  * Deve ser chamado uma vez na inicialização do servidor.
  */
-export function startCronJobs() {
+export function startCronJobs(port = 3000) {
   console.log("[Cron] Iniciando jobs agendados...");
   scheduleNextCleanup();
+
+  // Keep-alive: ping a cada 4 minutos para evitar hibernação do servidor
+  const KEEP_ALIVE_MS = 4 * 60 * 1000; // 4 minutos
+  keepAliveTimer = setInterval(() => pingServer(port), KEEP_ALIVE_MS);
+  console.log(`[KeepAlive] Ping agendado a cada ${KEEP_ALIVE_MS / 60000} minutos para evitar cold start.`);
 }
 
 /**
@@ -96,6 +120,10 @@ export function stopCronJobs() {
   if (cleanupTimer) {
     clearTimeout(cleanupTimer);
     cleanupTimer = null;
-    console.log("[Cron] Jobs agendados encerrados.");
   }
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
+  }
+  console.log("[Cron] Jobs agendados encerrados.");
 }
