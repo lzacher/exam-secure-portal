@@ -34,6 +34,20 @@ import {
 
 const router = Router();
 
+// ── Cliente Twilio (singleton) ─────────────────────────────────────────────────────────────────
+// Instanciado uma única vez no startup para reutilizar a conexão HTTPS em todas as chamadas.
+// Instanciar dentro do handler a cada webhook causa overhead de nova conexão (~5-30s extra).
+let _twilioClient: ReturnType<typeof twilio> | null = null;
+function getTwilioClient() {
+  if (!_twilioClient) {
+    _twilioClient = twilio(
+      process.env.TWILIO_ACCOUNT_SID,
+      process.env.TWILIO_AUTH_TOKEN
+    );
+  }
+  return _twilioClient;
+}
+
 // ── Constantes ─────────────────────────────────────────────────────────────────────────────────
 
 const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
@@ -395,10 +409,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Enviando resposta WhatsApp ao paciente...`);
       try {
-        const twilioClient = twilio(
-          process.env.TWILIO_ACCOUNT_SID,
-          process.env.TWILIO_AUTH_TOKEN
-        );
+        const twilioClient = getTwilioClient();
         await twilioClient.messages.create({
           from: process.env.TWILIO_WHATSAPP_FROM,
           to: From,
