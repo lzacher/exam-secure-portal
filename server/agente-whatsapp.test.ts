@@ -57,6 +57,7 @@ vi.mock("./db", () => ({
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),
+  logConversation: vi.fn(),
 }));
 
 // examService: mock para evitar chamadas reais ao S3, Resend e Twilio

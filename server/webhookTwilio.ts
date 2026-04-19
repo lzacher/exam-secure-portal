@@ -30,6 +30,7 @@ import {
   updateExamsPatientName,
   upsertPatientSession,
   getDoctorConfig,
+  logConversation,
 } from "./db";
 
 const router = Router();
@@ -337,6 +338,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
     // ── Validação síncrona de formato ──────────────────────────────────────
     const mimeType = (MediaContentType0 ?? "").toLowerCase();
     if (!ACCEPTED_MIME_TYPES.includes(mimeType)) {
+      logConversation({ action: "conv_file_invalid", phone: From, ipAddress, description: `Formato não aceito: ${mimeType || "desconhecido"}` });
       res.send(twiml(
         `❌ Formato não aceito: *${mimeType || "desconhecido"}*.\n\nPor favor, envie o exame em um dos formatos aceitos:\n• PDF\n• JPG / JPEG\n• PNG`
       ));
@@ -347,6 +349,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
     const fileSize = parseInt(MediaSize0 ?? "0", 10);
     const maxMB    = Math.round(maxFileSize / (1024 * 1024));
     if (fileSize > maxFileSize) {
+      logConversation({ action: "conv_file_invalid", phone: From, ipAddress, description: `Arquivo muito grande: ${Math.round(fileSize / (1024 * 1024))} MB (limite: ${maxMB} MB)` });
       res.send(twiml(
         `❌ Arquivo muito grande (${Math.round(fileSize / (1024 * 1024))} MB).\n\nO limite é de *${maxMB} MB*. Por favor, comprima o arquivo e envie novamente.`
       ));
@@ -358,6 +361,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
     // mensagem ao paciente via Twilio REST API após o debounce.
     const t0 = Date.now();
     console.log(`[TIMING] ⏱ T+0ms — Webhook recebido de ${From} (${MediaContentType0}, ${numMedia} arquivo(s))`);
+    logConversation({ action: "conv_file_received", phone: From, ipAddress, description: `Arquivo válido recebido: ${mimeType}, ${Math.round(fileSize / 1024)} KB` });
 
     // Salvar estado waiting_more IMEDIATAMENTE (antes do debounce e da chamada REST).
     // Isso garante que qualquer texto enviado pelo paciente enquanto aguarda a confirmação
@@ -389,8 +393,10 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
       // Debounce: aguardar janela de 800ms para agrupar múltiplos arquivos
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival iniciado (debounce 800ms)`);
+      logConversation({ action: "conv_debounce_start", phone: From, ipAddress, elapsedMs: Date.now()-t0, description: `Debounce iniciado (${DEBOUNCE_MS}ms)` });
       const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival concluído (isFirst=${isFirst})`);
+      logConversation({ action: "conv_debounce_end", phone: From, ipAddress, elapsedMs: Date.now()-t0, description: `Debounce concluído: ${totalCount()} arquivo(s), isFirst=${isFirst}` });
 
       if (!isFirst) {
         // Atualizar contador de arquivos (estado já foi salvo como waiting_more antes do debounce)
@@ -419,8 +425,10 @@ router.post("/twilio", async (req: Request, res: Response) => {
           body: `✅ ${quantidadeTexto}${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`,
         });
         console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — ✅ Resposta WhatsApp enviada ao paciente (${total} arquivo(s))`);
+        logConversation({ action: "conv_reply_sent", phone: From, ipAddress, elapsedMs: Date.now()-t0, description: `Resposta enviada com sucesso: ${total} arquivo(s) agrupado(s)` });
       } catch (err: any) {
         console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — ERRO ao enviar WhatsApp: ${err?.message}`);
+        logConversation({ action: "conv_reply_error", phone: From, ipAddress, elapsedMs: Date.now()-t0, description: `ERRO ao enviar resposta: ${(err as any)?.message ?? "desconhecido"}` });
       }
 
       // Aguardar registerExam terminar (deve ser instantâneo)
@@ -448,12 +456,17 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
     if (!isValidName) {
       await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
+      if (!session) {
+        // Primeiro contato do paciente
+        logConversation({ action: "conv_first_contact", phone: From, ipAddress, description: `Primeiro contato. Texto recebido: "${bodyText.slice(0, 50)}"` });
+      } else {
+        logConversation({ action: "conv_name_invalid", phone: From, ipAddress, description: `Nome inválido ou saudação: "${bodyText.slice(0, 50)}"` });
+      }
       res.send(twiml(
         `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`
       ));
       return;
     }
-
     // Nome válido: salvar e pedir CPF
     const nome = normalizeName(bodyText);
     await upsertPatientSession(From, {
@@ -463,8 +476,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
       cpfAttempts: 0,
     } as any);
     await updateExamsPatientName(From, nome);
-    console.log(`[Webhook v2] Nome coletado para ${From}: ${nome}`);
-
+    logConversation({ action: "conv_name_received", phone: From, ipAddress, description: `Nome coletado: "${nome}"` });
     res.send(twiml(
       `Obrigado, *${nome}*! 😊\n\nAgora, para confirmar sua identidade, envie seus *11 números do CPF* (sem pontos ou traços):\n\nExemplo: 52998224725`
     ));
@@ -475,24 +487,22 @@ router.post("/twilio", async (req: Request, res: Response) => {
   if (sessionState === "awaiting_cpf") {
     const cpfDigitos = bodyText.replace(/\D/g, "");
 
-    if (validarCPF(cpfDigitos)) {
+       if (validarCPF(cpfDigitos)) {
       // CPF válido: avançar para ready
       await upsertPatientSession(From, {
         cpf: cpfDigitos,
         sessionState: "ready",
         cpfAttempts: 0,
       } as any);
-      console.log(`[Webhook v2] CPF coletado para ${From}: ${cpfDigitos}`);
-
+      logConversation({ action: "conv_cpf_received", phone: From, ipAddress, description: `CPF válido. Cadastro concluído para "${patientName}"` });
       res.send(twiml(
         `✅ Cadastro confirmado, *${patientName}*!\n\nAgora você pode enviar seu exame diretamente nesta conversa.\n\n📋 Formatos aceitos: PDF, JPG, PNG\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
       ));
+      logConversation({ action: "conv_registered", phone: From, ipAddress, description: `Paciente "${patientName}" cadastrado com sucesso` });
       return;
     }
-
     // CPF inválido
     const novasAttempts = cpfAttempts + 1;
-
     if (novasAttempts >= MAX_CPF_ATTEMPTS) {
       // Limite de tentativas atingido
       await upsertPatientSession(From, {
@@ -502,13 +512,14 @@ router.post("/twilio", async (req: Request, res: Response) => {
         cpfAttempts: 0,
         state: "new",
       } as any);
+      logConversation({ action: "conv_cpf_invalid", phone: From, ipAddress, description: `Limite de tentativas de CPF atingido (${MAX_CPF_ATTEMPTS}). Sessão reiniciada.` });
       res.send(twiml(
         `❌ Número de tentativas excedido.\n\nPor favor, entre em contato diretamente com o consultório para regularizar seu cadastro.\n\nSe preferir tentar novamente, envie seu *nome completo* para reiniciar.`
       ));
       return;
     }
-
     await upsertPatientSession(From, { cpfAttempts: novasAttempts } as any);
+    logConversation({ action: "conv_cpf_invalid", phone: From, ipAddress, description: `CPF inválido (tentativa ${novasAttempts}/${MAX_CPF_ATTEMPTS})` });
     const restantes = MAX_CPF_ATTEMPTS - novasAttempts;
     res.send(twiml(
       `❌ CPF inválido. Por favor, verifique e envie novamente os *11 números* sem pontos ou traços.\n\n(${restantes} tentativa${restantes > 1 ? "s" : ""} restante${restantes > 1 ? "s" : ""})`
@@ -518,27 +529,26 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
   // ── Estado: waiting_more — aguardando SIM ou NÃO ──────────────────────────
   if (sessionState === "waiting_more") {
-    const normalizado = bodyText.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
     if (isSim(bodyText)) {
+      logConversation({ action: "conv_sim_received", phone: From, ipAddress, description: `Paciente respondeu SIM — aguardando mais arquivos (${examsInSession} na sessão)` });
       res.send(twiml(
         `📎 Pode enviar o próximo arquivo!\n\nEnvie o exame (PDF, JPG ou PNG, máximo ${Math.round(maxFileSize / (1024 * 1024))} MB).`
       ));
       return;
     }
-
     if (isNao(bodyText)) {
       await upsertPatientSession(From, {
         sessionState: "ready",
         examsInSession: 0,
       } as any);
+      logConversation({ action: "conv_nao_received", phone: From, ipAddress, description: `Paciente encerrou sessão com ${examsInSession} exame(s) enviado(s)` });
       res.send(twiml(
         `✅ Perfeito! Seus ${examsInSession} exame${examsInSession > 1 ? "s foram" : " foi"} encaminhado${examsInSession > 1 ? "s" : ""} ao *${doctorName}* com segurança.\n\nVocê receberá uma resposta em breve. 🩺`
       ));
       return;
     }
-
     // Texto não reconhecido no estado waiting_more
+    logConversation({ action: "conv_unknown_text", phone: From, ipAddress, description: `Texto não reconhecido em waiting_more: "${bodyText.slice(0, 50)}"` });
     res.send(twiml(
       `Você tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
     ));
@@ -546,6 +556,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
   }
 
   // ── Estado: ready — paciente cadastrado enviando texto ────────────────────
+  logConversation({ action: "conv_unknown_text", phone: From, ipAddress, description: `Texto recebido em estado ready: "${bodyText.slice(0, 50)}"` });
   const nome = patientName ? `, ${patientName}` : "";
   res.send(twiml(
     `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`

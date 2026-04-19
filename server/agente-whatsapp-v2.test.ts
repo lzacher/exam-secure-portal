@@ -97,6 +97,7 @@ vi.mock("./db", () => ({
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),
+  logConversation: vi.fn(),
 }));
 
 vi.mock("./examService", () => ({

@@ -155,6 +155,33 @@ export async function createAuditLog(data: InsertAuditLog) {
   await db.insert(auditLogs).values(data);
 }
 
+/**
+ * Helper para registrar eventos de conversa WhatsApp com timestamp e anonimização.
+ * O número do paciente é anonimizado: apenas os 4 últimos dígitos são exibidos.
+ * Não bloqueia o fluxo principal (fire-and-forget com tratamento de erro).
+ */
+export function logConversation(opts: {
+  action: InsertAuditLog["action"];
+  phone: string;
+  description: string;
+  examId?: number;
+  ipAddress?: string;
+  elapsedMs?: number;
+  metadata?: Record<string, unknown>;
+}): void {
+  const anonPhone = opts.phone.replace(/(\d{4})$/, "****").replace(/\d(?=\d{4})/g, "*");
+  const elapsed = opts.elapsedMs !== undefined ? ` [+${opts.elapsedMs}ms]` : "";
+  const desc = `[${anonPhone}]${elapsed} ${opts.description}`;
+  createAuditLog({
+    action: opts.action,
+    examId: opts.examId,
+    description: desc,
+    ipAddress: opts.ipAddress,
+    performedBy: "whatsapp-bot",
+    metadata: opts.metadata ? JSON.stringify(opts.metadata) : undefined,
+  }).catch((err) => console.error("[logConversation] Erro ao salvar log:", err));
+}
+
 export async function listAuditLogs(limit = 100, offset = 0) {
   const db = await getDb();
   if (!db) return [];
