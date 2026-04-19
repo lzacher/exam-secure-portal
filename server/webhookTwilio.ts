@@ -359,8 +359,16 @@ router.post("/twilio", async (req: Request, res: Response) => {
     const t0 = Date.now();
     console.log(`[TIMING] ⏱ T+0ms — Webhook recebido de ${From} (${MediaContentType0}, ${numMedia} arquivo(s))`);
 
+    // Salvar estado waiting_more IMEDIATAMENTE (antes do debounce e da chamada REST).
+    // Isso garante que qualquer texto enviado pelo paciente enquanto aguarda a confirmação
+    // seja tratado corretamente como estado waiting_more, evitando condição de corrida.
+    await upsertPatientSession(From, {
+      sessionState: "waiting_more",
+      examsInSession: examsInSession + 1,
+    } as any);
+
     res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-    console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — TwiML vazio enviado ao Twilio`);
+    console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — TwiML vazio enviado ao Twilio (estado=waiting_more salvo)`);
 
     setImmediate(async () => {
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — setImmediate iniciado`);
@@ -385,22 +393,17 @@ router.post("/twilio", async (req: Request, res: Response) => {
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival concluído (isFirst=${isFirst})`);
 
       if (!isFirst) {
+        // Atualizar contador de arquivos (estado já foi salvo como waiting_more antes do debounce)
         const novoContador = examsInSession + totalCount();
-        await upsertPatientSession(From, {
-          sessionState: "waiting_more",
-          examsInSession: novoContador,
-        } as any);
+        await upsertPatientSession(From, { examsInSession: novoContador } as any);
         console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Arquivo secundário registrado, saindo`);
         return;
       }
-
       // Primeiro arquivo: após debounce (800ms), enviar mensagem consolidada via REST API
       const total = totalCount();
+      // Atualizar contador final (estado já foi salvo como waiting_more antes do debounce)
       const novoContador = examsInSession + total;
-      await upsertPatientSession(From, {
-        sessionState: "waiting_more",
-        examsInSession: novoContador,
-      } as any);
+      await upsertPatientSession(From, { examsInSession: novoContador } as any);
 
       const greeting = patientName ? `, ${patientName}` : "";
       const quantidadeTexto = total === 1
