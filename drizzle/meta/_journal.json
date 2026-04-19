@@ -50,6 +50,13 @@
       "when": 1776547218184,
       "tag": "0006_thankful_the_initiative",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1776557164401,
+      "tag": "0007_loud_spirit",
+      "breakpoints": true
     }
   ]
 }

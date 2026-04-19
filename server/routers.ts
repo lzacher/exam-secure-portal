@@ -121,7 +121,8 @@ export const appRouter = router({
       }),
 
     /**
-     * Retorna o arquivo descriptografado como base64 para visualização no Dashboard.
+     * Retorna o arquivo descriptografado como base64 para visualização/download no Dashboard.
+     * Atualiza automaticamente o status para 'downloaded' na primeira vez.
      */
     getFileData: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -129,7 +130,7 @@ export const appRouter = router({
         const exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
         if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível." });
+          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível (arquivo já removido ou processamento pendente)." });
         }
 
         const { url } = await storageGet(exam.s3Key);
@@ -138,10 +139,15 @@ export const appRouter = router({
         const encryptedBuffer = Buffer.from(response.data);
         const fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
 
+        // Atualizar status para 'downloaded' se ainda estiver como 'received'
+        if (exam.clinicalStatus === "received") {
+          await updateExam(input.id, { clinicalStatus: "downloaded" });
+        }
+
         await createAuditLog({
           examId: input.id,
           action: "admin_viewed_file",
-          description: `Admin visualizou arquivo do exame #${input.id} no Dashboard`,
+          description: `Admin visualizou/baixou arquivo do exame #${input.id}`,
           performedBy: ctx.user.email ?? ctx.user.openId,
           ipAddress: ctx.req.ip,
           metadata: JSON.stringify({ mimeType: exam.mimeType }),
@@ -207,12 +213,12 @@ export const appRouter = router({
       }),
 
     /**
-     * Atualiza o status clínico do exame.
+     * Atualiza o status do exame (recebido → baixado → pendente → concluído).
      */
     updateClinicalStatus: adminProcedure
       .input(z.object({
         id: z.number(),
-        clinicalStatus: z.enum(["received", "in_review", "completed"]),
+        clinicalStatus: z.enum(["received", "downloaded", "pending", "in_review", "completed"]),
       }))
       .mutation(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
@@ -222,6 +228,8 @@ export const appRouter = router({
 
         const statusLabels: Record<string, string> = {
           received: "Recebido",
+          downloaded: "Baixado",
+          pending: "Pendente",
           in_review: "Em Análise",
           completed: "Concluído",
         };
@@ -229,7 +237,7 @@ export const appRouter = router({
         await createAuditLog({
           examId: input.id,
           action: "exam_status_changed",
-          description: `Status clínico do exame #${input.id} alterado para "${statusLabels[input.clinicalStatus]}" por ${ctx.user.email ?? ctx.user.openId}`,
+          description: `Status do exame #${input.id} alterado para "${statusLabels[input.clinicalStatus]}" por ${ctx.user.email ?? ctx.user.openId}`,
           performedBy: ctx.user.email ?? ctx.user.openId,
           ipAddress: ctx.req.ip,
           metadata: JSON.stringify({ clinicalStatus: input.clinicalStatus }),
@@ -240,17 +248,15 @@ export const appRouter = router({
 
     /**
      * Deleção híbrida: remove arquivo S3, preserva metadados de auditoria.
+     * Pode ser executada em qualquer status.
      */
     deleteFile: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
-        if (exam.clinicalStatus !== "completed") {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "O arquivo só pode ser removido após o exame ser marcado como Concluído.",
-          });
+        if (exam.deletedAt) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Arquivo já foi removido." });
         }
         await deleteExamFile(input.id, "manual", ctx.user.email ?? ctx.user.openId);
         return { success: true };

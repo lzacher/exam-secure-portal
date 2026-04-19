@@ -77,6 +77,8 @@ export const exams = mysqlTable("exams", {
   /** Status clínico do exame (visível ao médico no Dashboard) */
   clinicalStatus: mysqlEnum("clinicalStatus", [
     "received",
+    "downloaded",
+    "pending",
     "in_review",
     "completed",
   ])
