@@ -39,7 +39,7 @@ const router = Router();
 const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
 const MAX_CPF_ATTEMPTS    = 3;
 const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-const DEBOUNCE_MS         = 1500; // 1,5 segundos de janela para agrupamento de arquivos simultâneos
+const DEBOUNCE_MS         = 800; // 0,8 segundos de janela para agrupamento de arquivos simultâneos
 
 // ── Debounce por telefone ───────────────────────────────────────────────────────────────────────────
 
