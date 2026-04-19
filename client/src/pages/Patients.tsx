@@ -42,10 +42,11 @@ import { toast } from "sonner";
 
 // ── Tipos ──────────────────────────────────────────────────────────────────────
 
-type ClinicalStatus = "received" | "downloaded" | "pending" | "in_review" | "completed";
+type ClinicalStatus = "received" | "pending_download" | "downloaded" | "pending" | "in_review" | "completed";
 
 const STATUS_MAP: Record<ClinicalStatus, { label: string; color: string; bg: string; border: string; icon: React.ElementType }> = {
-  received:   { label: "Recebido",   color: "text-slate-600",  bg: "bg-slate-100",  border: "border-slate-300",  icon: Clock },
+  received:         { label: "Recebido",          color: "text-slate-600",  bg: "bg-slate-100",  border: "border-slate-300",  icon: Clock },
+  pending_download: { label: "Ag. Download",      color: "text-orange-600", bg: "bg-orange-50", border: "border-orange-300", icon: Clock },
   downloaded: { label: "Baixado",    color: "text-blue-700",   bg: "bg-blue-50",    border: "border-blue-300",   icon: Download },
   pending:    { label: "Pendente",   color: "text-amber-700",  bg: "bg-amber-50",   border: "border-amber-300",  icon: AlertCircle },
   in_review:  { label: "Em Análise", color: "text-violet-700", bg: "bg-violet-50",  border: "border-violet-300", icon: FileText },

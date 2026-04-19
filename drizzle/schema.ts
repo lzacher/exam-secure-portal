@@ -41,6 +41,8 @@ export const exams = mysqlTable("exams", {
   originalFilename: varchar("originalFilename", { length: 256 }),
   /** Tamanho do arquivo em bytes */
   fileSize: bigint("fileSize", { mode: "number" }),
+  /** URL de mídia do Twilio para download sob demanda (Opção C) */
+  twilioMediaUrl: text("twilioMediaUrl"),
   /** Chave S3 do arquivo criptografado */
   s3Key: varchar("s3Key", { length: 512 }),
   /** IV (vetor de inicialização) AES-256-GCM em hex */
@@ -50,6 +52,7 @@ export const exams = mysqlTable("exams", {
   /** Status do processamento */
   status: mysqlEnum("status", [
     "received",
+    "pending_download",
     "encrypted",
     "sent",
     "error",

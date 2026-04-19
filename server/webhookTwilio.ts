@@ -24,7 +24,7 @@
 
 import { Request, Response, Router } from "express";
 import twilio from "twilio";
-import { processExam } from "./examService";
+import { registerExam } from "./examService";
 import {
   getPatientSession,
   updateExamsPatientName,
@@ -351,8 +351,9 @@ router.post("/twilio", async (req: Request, res: Response) => {
     setImmediate(async () => {
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — setImmediate iniciado`);
 
-      // Disparar processExam em paralelo com o debounce.
-      const processPromise = processExam({
+      // Opção C: registerExam é instantâneo (só salva metadados + URL Twilio, sem download).
+      // O download acontece sob demanda quando o médico clica em baixar no Dashboard.
+      const registerPromise = registerExam({
         messageSid: MessageSid,
         from: From,
         body: Body ?? "",
@@ -361,11 +362,11 @@ router.post("/twilio", async (req: Request, res: Response) => {
         numMedia,
         patientName: patientName ?? undefined,
       }, ipAddress)
-        .then((examId) => console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — processExam concluído: Exame #${examId}`))
-        .catch((error: any) => console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — processExam ERRO: ${error?.message}`));
+        .then((examId) => console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerExam concluído: Exame #${examId}`))
+        .catch((error: any) => console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerExam ERRO: ${error?.message}`));
 
-      // Registrar no debounce e aguardar janela de silêncio (1,5s) — em paralelo com processExam
-      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival iniciado (debounce 1500ms)`);
+      // Debounce: aguardar janela de 800ms para agrupar múltiplos arquivos
+      console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival iniciado (debounce 800ms)`);
       const { isFirst, totalCount } = await registerFileArrival(From, patientName, doctorName);
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — registerFileArrival concluído (isFirst=${isFirst})`);
 
@@ -379,7 +380,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
         return;
       }
 
-      // Primeiro arquivo: após debounce (1,5s), enviar mensagem consolidada via REST API
+      // Primeiro arquivo: após debounce (800ms), enviar mensagem consolidada via REST API
       const total = totalCount();
       const novoContador = examsInSession + total;
       await upsertPatientSession(From, {
@@ -408,8 +409,8 @@ router.post("/twilio", async (req: Request, res: Response) => {
         console.error(`[TIMING] ⏱ T+${Date.now()-t0}ms — ERRO ao enviar WhatsApp: ${err?.message}`);
       }
 
-      // Aguardar processExam terminar em background
-      await processPromise;
+      // Aguardar registerExam terminar (deve ser instantâneo)
+      await registerPromise;
       console.log(`[TIMING] ⏱ T+${Date.now()-t0}ms — Fluxo completo concluído para ${From}`);
     });
 

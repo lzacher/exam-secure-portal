@@ -49,22 +49,21 @@ export interface TwilioMediaPayload {
 }
 
 /**
- * Processa um exame recebido via WhatsApp.
- * Retorna o ID do exame criado no banco.
+ * Opção C: Registra o exame no banco salvando apenas metadados e a URL do Twilio.
+ * NÃO faz download do arquivo — isso acontece sob demanda quando o médico clica em baixar.
+ * Retorna o ID do exame criado.
  */
-export async function processExam(payload: TwilioMediaPayload, ipAddress?: string): Promise<number> {
+export async function registerExam(payload: TwilioMediaPayload, ipAddress?: string): Promise<number> {
   const { messageSid, from, body, mediaUrl, mediaContentType, patientName: nameFromSession } = payload;
-  const tp = Date.now();
-  console.log(`[TIMING:processExam] ⏱ T+0ms — Iniciado para ${from} (${mediaContentType})`);
+  const t0 = Date.now();
+  console.log(`[TIMING:registerExam] ⏱ T+0ms — Registrando exame para ${from} (${mediaContentType})`);
 
-  // ── 1. Validar tipo de arquivo ──────────────────────────────────────────────
+  // Validar tipo de arquivo
   if (!ACCEPTED_MIME_TYPES.includes(mediaContentType)) {
-    throw new Error(
-      `Tipo de arquivo não aceito: ${mediaContentType}. Aceitos: PDF, JPG, PNG.`
-    );
+    throw new Error(`Tipo de arquivo não aceito: ${mediaContentType}. Aceitos: PDF, JPG, PNG.`);
   }
 
-  // ── 2. Criar registro inicial no banco ─────────────────────────
+  // Salvar apenas metadados + URL do Twilio (sem download)
   const examId = await createExam({
     patientPhone: from,
     patientName: nameFromSession ?? extractPatientName(body),
@@ -72,96 +71,84 @@ export async function processExam(payload: TwilioMediaPayload, ipAddress?: strin
     mimeType: mediaContentType,
     originalFilename: generateFilename(mediaContentType),
     messageBody: body || null,
-    status: "received",
+    twilioMediaUrl: mediaUrl,
+    status: "pending_download",
   });
-  console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Exame #${examId} criado no banco`);
 
   await createAuditLog({
     examId,
     action: "exam_received",
-    description: `Exame recebido via WhatsApp de ${from}`,
+    description: `Exame recebido via WhatsApp de ${from}. Arquivo pendente de download pelo médico.`,
     ipAddress,
     metadata: JSON.stringify({ messageSid, mimeType: mediaContentType }),
   });
 
-  try {
-    // ── 3. Download do arquivo via Twilio ─────────────────────────────
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Download do arquivo iniciado...`);
-    const fileBuffer = await downloadTwilioMedia(mediaUrl);
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Download concluído: ${fileBuffer.length} bytes (${(fileBuffer.length/1024).toFixed(1)} KB)`);
+  console.log(`[TIMING:registerExam] ⏱ T+${Date.now()-t0}ms — ✅ Exame #${examId} registrado (sem download)`);
+  return examId;
+}
 
-    // ── 4. Validar tamanho ────────────────────────────────────────────
-    if (fileBuffer.length > MAX_FILE_SIZE_BYTES) {
-      throw new Error(
-        `Arquivo muito grande: ${fileBuffer.length} bytes. Máximo: ${MAX_FILE_SIZE_BYTES} bytes.`
-      );
-    }
+/**
+ * Opção C: Faz o download, criptografia e upload S3 do arquivo de um exame já registrado.
+ * Chamado sob demanda quando o médico clica em visualizar/baixar no Dashboard.
+ */
+export async function processExamOnDemand(examId: number, performedBy?: string): Promise<Buffer> {
+  const { getExamById } = await import("./db");
+  const exam = await getExamById(examId);
+  if (!exam) throw new Error(`Exame #${examId} não encontrado.`);
 
-    await updateExam(examId, { fileSize: fileBuffer.length });
-
-    // ── 5. Criptografar com AES-256-GCM ─────────────────────────────────
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Criptografia AES-256-GCM iniciada...`);
-    const { encryptedBuffer, iv, tag } = encryptBuffer(fileBuffer);
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Criptografia concluída`);
-
-    await updateExam(examId, {
-      encryptionIv: iv,
-      encryptionTag: tag,
-      status: "encrypted",
-    });
-
-    await createAuditLog({
-      examId,
-      action: "exam_encrypted",
-      description: `Arquivo criptografado com AES-256-GCM. Tamanho: ${fileBuffer.length} bytes`,
-      ipAddress,
-    });
-
-    // ── 6. Upload para S3 com chave não-enumerável ────────────────────────
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Upload S3 iniciado...`);
-    const s3Key = `exams/${nanoid(32)}-${nanoid(8)}.enc`;
-    await storagePut(s3Key, encryptedBuffer, "application/octet-stream");
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — Upload S3 concluído`);
-
-    await updateExam(examId, { s3Key, status: "encrypted" });
-
-    await createAuditLog({
-      examId,
-      action: "exam_uploaded_s3",
-      description: `Arquivo criptografado armazenado no S3`,
-      ipAddress,
-      metadata: JSON.stringify({ s3Key }),
-    });
-
-    // ── 7. Enviar email ao médico ─────────────────────────────────────────
-    // E-mail desativado: médico gerencia tudo pelo Dashboard.
-    // Apenas atualiza o status para "sent" e registra log de auditoria.
-    await updateExam(examId, { status: "sent" });
-
-    await createAuditLog({
-      examId,
-      action: "exam_sent_email",
-      description: `Exame armazenado com segurança no S3. Disponível no Dashboard para download (e-mail desativado).`,
-      ipAddress,
-    });
-
-    console.log(`[TIMING:processExam] ⏱ T+${Date.now()-tp}ms — ✅ processExam concluído para exame #${examId}`);
-    return examId;
-  } catch (error: any) {
-    await updateExam(examId, {
-      status: "error",
-      errorMessage: error?.message ?? "Erro desconhecido",
-    });
-
-    await createAuditLog({
-      examId,
-      action: "exam_error",
-      description: `Erro ao processar exame: ${error?.message}`,
-      ipAddress,
-    });
-
-    throw error;
+  // Se já foi processado, apenas descriptografar do S3
+  if (exam.s3Key && exam.encryptionIv && exam.encryptionTag) {
+    const { storageGet } = await import("./storage");
+    const { url } = await storageGet(exam.s3Key);
+    const axiosLib = (await import("axios")).default;
+    const resp = await axiosLib.get(url, { responseType: "arraybuffer", timeout: 30_000 });
+    return decryptBuffer(Buffer.from(resp.data), exam.encryptionIv, exam.encryptionTag);
   }
+
+  // Ainda não processado: fazer download do Twilio agora
+  if (!exam.twilioMediaUrl) {
+    throw new Error(`Exame #${examId} não possui URL de mídia do Twilio.`);
+  }
+
+  const tp = Date.now();
+  console.log(`[TIMING:processExamOnDemand] ⏱ T+0ms — Download sob demanda para exame #${examId}`);
+
+  const fileBuffer = await downloadTwilioMedia(exam.twilioMediaUrl);
+  console.log(`[TIMING:processExamOnDemand] ⏱ T+${Date.now()-tp}ms — Download concluído: ${fileBuffer.length} bytes`);
+
+  if (fileBuffer.length > MAX_FILE_SIZE_BYTES) {
+    throw new Error(`Arquivo muito grande: ${fileBuffer.length} bytes. Máximo: ${MAX_FILE_SIZE_BYTES} bytes.`);
+  }
+
+  // Criptografar
+  const { encryptedBuffer, iv, tag } = encryptBuffer(fileBuffer);
+  console.log(`[TIMING:processExamOnDemand] ⏱ T+${Date.now()-tp}ms — Criptografia concluída`);
+
+  // Upload S3
+  const s3Key = `exams/${nanoid(32)}-${nanoid(8)}.enc`;
+  await storagePut(s3Key, encryptedBuffer, "application/octet-stream");
+  console.log(`[TIMING:processExamOnDemand] ⏱ T+${Date.now()-tp}ms — Upload S3 concluído`);
+
+  // Atualizar banco
+  await updateExam(examId, {
+    s3Key,
+    encryptionIv: iv,
+    encryptionTag: tag,
+    fileSize: fileBuffer.length,
+    twilioMediaUrl: null, // limpar URL do Twilio após processar
+    status: "sent",
+  });
+
+  await createAuditLog({
+    examId,
+    action: "exam_uploaded_s3",
+    description: `Arquivo processado sob demanda: download Twilio → AES-256-GCM → S3. Tamanho: ${fileBuffer.length} bytes`,
+    performedBy,
+    metadata: JSON.stringify({ s3Key }),
+  });
+
+  console.log(`[TIMING:processExamOnDemand] ⏱ T+${Date.now()-tp}ms — ✅ Exame #${examId} processado e armazenado`);
+  return fileBuffer;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

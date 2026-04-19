@@ -57,6 +57,13 @@
       "when": 1776557164401,
       "tag": "0007_loud_spirit",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1776562238029,
+      "tag": "0008_eminent_zaladane",
+      "breakpoints": true
     }
   ]
 }
