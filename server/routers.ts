@@ -19,6 +19,8 @@ import {
   listPatients,
   updateExam,
   upsertDoctorConfig,
+  deletePatient,
+  deletePatients,
 } from "./db";
 import { processExamOnDemand } from "./examService";
 import { runCleanupJob } from "./cron";
@@ -357,6 +359,27 @@ export const appRouter = router({
           getPatientCpf(input.phone),
         ]);
         return { items, cpf };
+      }),
+
+    /**
+     * Exclui um contato (nome, CPF, telefone) e todos os seus exames.
+     * Na próxima mensagem do paciente, o agente solicitará nome e CPF novamente.
+     */
+    deleteContact: adminProcedure
+      .input(z.object({ phone: z.string() }))
+      .mutation(async ({ input, ctx }) => {
+        const deleted = await deletePatient(input.phone, ctx.user.email ?? ctx.user.openId);
+        return { success: true, examsDeleted: deleted };
+      }),
+
+    /**
+     * Exclui múltiplos contatos em lote.
+     */
+    deleteContacts: adminProcedure
+      .input(z.object({ phones: z.array(z.string()).min(1).max(100) }))
+      .mutation(async ({ input, ctx }) => {
+        const total = await deletePatients(input.phones, ctx.user.email ?? ctx.user.openId);
+        return { success: true, examsDeleted: total, contactsDeleted: input.phones.length };
       }),
   }),
 

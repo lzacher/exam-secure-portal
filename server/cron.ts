@@ -8,7 +8,7 @@
  *   e deleta arquivos S3 de exames concluídos há mais de N dias (configurável).
  */
 
-import { getDoctorConfig, listExamsForCleanup, deleteExamFile, listPendingDownloadExams, updateExam, createAuditLog } from "./db";
+import { getDoctorConfig, listExamsForCleanup, deleteExamFile, listPendingDownloadExams, updateExam, createAuditLog, listExamsByPhone, deletePatient } from "./db";
 import { processExamOnDemand } from "./examService";
 
 const AUTO_DOWNLOAD_INTERVAL_MS = 5 * 60 * 1000;  // 5 minutos
@@ -103,6 +103,9 @@ export async function runAutoDownloadJob(): Promise<{ success: number; failed: n
 
 /**
  * Executa a limpeza de exames concluídos elegíveis para deleção automática.
+ * Após deletar os arquivos, verifica se o paciente não tem mais exames
+ * e exclui o registro de contato (patient_sessions) para que o paciente
+ * seja solicitado a se recadastrar no próximo contato via WhatsApp.
  * Retorna a quantidade de exames processados.
  */
 export async function runCleanupJob(): Promise<number> {
@@ -123,17 +126,38 @@ export async function runCleanupJob(): Promise<number> {
 
   console.log(`[Cron] Iniciando deleção automática de ${eligible.length} exame(s) concluído(s) há mais de ${days} dia(s).`);
 
+  // Coletar telefones únicos dos exames elegíveis para verificar após a limpeza
+  const phonesAffected = new Set<string>();
+
   let deleted = 0;
-  for (const { id } of eligible) {
+  for (const exam of eligible) {
     try {
-      await deleteExamFile(id, "auto_cleanup", "cron");
+      await deleteExamFile((exam as any).id, "auto_cleanup", "cron");
+      if ((exam as any).patientPhone) phonesAffected.add((exam as any).patientPhone);
       deleted++;
     } catch (err) {
-      console.error(`[Cron] Erro ao deletar exame #${id}:`, err);
+      console.error(`[Cron] Erro ao deletar exame #${(exam as any).id}:`, err);
     }
   }
 
-  console.log(`[Cron] Deleção automática concluída: ${deleted}/${eligible.length} exame(s) removido(s).`);
+  // Para cada paciente afetado, verificar se ainda tem exames não-deletados.
+  // Se não tiver, excluir o registro de contato para forçar recadastro.
+  let contactsDeleted = 0;
+  for (const phone of Array.from(phonesAffected)) {
+    try {
+      const remaining = await listExamsByPhone(phone, 1, 0);
+      const hasActiveExams = remaining.some((e: any) => !e.deletedAt);
+      if (!hasActiveExams) {
+        await deletePatient(phone, "cron");
+        contactsDeleted++;
+        console.log(`[Cron] Contato ${phone} excluído (todos os exames removidos).`);
+      }
+    } catch (err) {
+      console.error(`[Cron] Erro ao verificar/excluir contato ${phone}:`, err);
+    }
+  }
+
+  console.log(`[Cron] Deleção automática concluída: ${deleted}/${eligible.length} exame(s) removido(s), ${contactsDeleted} contato(s) excluído(s).`);
   return deleted;
 }
 

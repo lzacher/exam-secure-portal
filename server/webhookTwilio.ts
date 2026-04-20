@@ -60,6 +60,12 @@ export function validarCPF(cpf: string): boolean {
   return parseInt(n[9]) === d1 && parseInt(n[10]) === d2;
 }
 
+/**
+ * Mensagem pré-preenchida do QR Code — deve ser tratada como primeiro contato,
+ * não como nome do paciente.
+ */
+export const QR_CODE_PREFILLED_MESSAGE = "siga as instrucoes para enviar seus exames para o dr. zacher de maneira segura";
+
 /** Saudações e palavras comuns que não são nomes válidos */
 const SAUDACOES_BLOQUEADAS = [
   "ola", "oi", "bom dia", "boa tarde", "boa noite", "boas",
@@ -79,6 +85,20 @@ function isSaudacao(text: string): boolean {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
   return SAUDACOES_BLOQUEADAS.some(s => normalizado === s || normalizado.startsWith(s + " ") && normalizado.length < s.length + 4);
+}
+
+/**
+ * Verifica se o texto é a mensagem pré-preenchida do QR Code.
+ * Essa mensagem não deve ser interpretada como nome do paciente.
+ */
+export function isQrCodeMessage(text: string): boolean {
+  const normalizado = text
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  // Verifica se começa com os primeiros 30 caracteres da mensagem do QR Code
+  return normalizado.startsWith(QR_CODE_PREFILLED_MESSAGE.substring(0, 30));
 }
 
 /**
@@ -313,13 +333,14 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
   // ── Estado: aguardando nome ────────────────────────────────────────────────
   if (!session || sessionState === "awaiting_name") {
-    // Textos muito curtos, URLs, saudações ou vazios não são aceitos como nome
+    // Textos muito curtos, URLs, saudações, mensagem do QR Code ou vazios não são aceitos como nome
     const isValidName =
       bodyText.length >= 5 &&
       bodyText.length <= 100 &&
       !bodyText.startsWith("http") &&
       /[a-zA-ZÀ-ÿ]/.test(bodyText) &&
       !isSaudacao(bodyText) &&
+      !isQrCodeMessage(bodyText) &&  // ignora mensagem pré-preenchida do QR Code
       bodyText.trim().split(" ").length >= 2; // exige pelo menos nome e sobrenome
 
     if (!isValidName) {

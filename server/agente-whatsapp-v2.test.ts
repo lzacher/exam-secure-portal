@@ -575,10 +575,9 @@ describe("Agente v2 — Isolamento entre pacientes", () => {
   });
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
+/// ══════════════════════════════════════════════════════════════════════════════
 // SUITE 8 — Health check do webhook — 1 teste
 // ══════════════════════════════════════════════════════════════════════════════
-
 describe("Webhook — Health check", () => {
   it("responde 200 com status ok no GET /api/webhook/twilio", async () => {
     const app = criarApp();
@@ -588,5 +587,38 @@ describe("Webhook — Health check", () => {
       status: "ok",
       service: expect.stringContaining("Portal Seguro"),
     });
+  });
+});
+// ══════════════════════════════════════════════════════════════════════════════
+// SUITE 9 — Mensagem pré-preenchida do QR Code — 3 testes
+// ══════════════════════════════════════════════════════════════════════════════
+import { isQrCodeMessage } from "./webhookTwilio";
+
+describe("Agente v2 — Fix mensagem pré-preenchida do QR Code", () => {
+  let app: ReturnType<typeof criarApp>;
+  beforeEach(() => {
+    app = criarApp();
+    vi.clearAllMocks();
+  });
+
+  it("isQrCodeMessage detecta a mensagem exata do QR Code (case-insensitive)", () => {
+    expect(isQrCodeMessage("Siga as instruções para enviar seus exames para o Dr. Zacher de maneira segura")).toBe(true);
+    expect(isQrCodeMessage("siga as instrucoes para enviar seus exames para o dr. zacher de maneira segura")).toBe(true);
+    expect(isQrCodeMessage("SIGA AS INSTRUÇÕES PARA ENVIAR SEUS EXAMES PARA O DR. ZACHER DE MANEIRA SEGURA")).toBe(true);
+  });
+
+  it("isQrCodeMessage não bloqueia nomes válidos", () => {
+    expect(isQrCodeMessage("João Da Silva")).toBe(false);
+    expect(isQrCodeMessage("Maria Aparecida Souza")).toBe(false);
+    expect(isQrCodeMessage("Carlos Eduardo Lima")).toBe(false);
+  });
+
+  it("agente pede nome quando recebe mensagem do QR Code como primeiro contato", async () => {
+    vi.mocked(getPatientSession).mockResolvedValue(sessaoNula());
+    const res = await texto(app, FONE_1, "Siga as instruções para enviar seus exames para o Dr. Zacher de maneira segura");
+    expect(res.status).toBe(200);
+    expect(res.text).toMatch(/nome completo/i);
+    // Não deve ter avançado para coleta de CPF
+    expect(res.text).not.toMatch(/CPF/i);
   });
 });

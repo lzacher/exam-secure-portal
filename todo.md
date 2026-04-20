@@ -137,3 +137,15 @@
 - [ ] Patients.tsx: clique no paciente abre histórico completo de exames
 - [ ] App.tsx: registrar rotas /patients e /patients/:phone
 - [x] DashboardLayout.tsx: adicionar item "Pacientes" no menu lateral
+
+## Melhorias v1.4.0 — Exclusão de Contatos e Fix QR Code
+
+- [x] webhookTwilio.ts: ignorar mensagem pré-preenchida do QR Code como nome (detectar texto específico e responder com boas-vindas)
+- [x] db.ts: novo helper deletePatient(phone) — exclui patient_sessions + exames + S3 do paciente
+- [x] routers.ts: novo procedure patients.deleteContact(phone) — exclui contato e todos seus exames
+- [x] routers.ts: novo procedure patients.deleteContacts(phones[]) — exclusão em massa
+- [x] Patients.tsx: botão "Excluir Contato" individual por paciente (com confirmação)
+- [x] Patients.tsx: checkbox de seleção múltipla + botão "Excluir Selecionados"
+- [x] cron.ts: runCleanupJob deve excluir patient_sessions quando todos os exames do paciente forem deletados
+- [x] Excluir registro incorreto "Siga As Instruções..." do banco de dados
+- [x] Testes: cobrir fix QR Code, deletePatient, deleteContacts

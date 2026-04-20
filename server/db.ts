@@ -339,7 +339,7 @@ export async function listExamsForCleanup(olderThanDays: number) {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - olderThanDays);
   return db
-    .select({ id: exams.id })
+    .select({ id: exams.id, patientPhone: exams.patientPhone })
     .from(exams)
     .where(
       and(
@@ -370,4 +370,62 @@ export async function listPendingDownloadExams(olderThanMinutes: number) {
         sql`${exams.createdAt} < NOW() - INTERVAL ${olderThanMinutes} MINUTE`
       )
     );
+}
+
+/**
+ * Exclui um contato (patient_session) e todos os seus exames (incluindo arquivos S3).
+ * Após a exclusão, se o paciente entrar em contato novamente, será tratado como
+ * primeiro contato e deverá fornecer nome e CPF novamente.
+ *
+ * @returns Número de exames excluídos
+ */
+export async function deletePatient(phone: string, performedBy?: string): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+
+  // Buscar todos os exames do paciente que ainda têm arquivo no S3
+  const patientExams = await db
+    .select({ id: exams.id, s3Key: exams.s3Key })
+    .from(exams)
+    .where(eq(exams.patientPhone, phone));
+
+  // Deletar arquivos do S3 para cada exame com s3Key
+  const { storageDelete } = await import("./storage");
+  for (const exam of patientExams) {
+    if (exam.s3Key) {
+      try {
+        await storageDelete(exam.s3Key);
+      } catch (err) {
+        console.warn(`[deletePatient] Falha ao deletar S3 key ${exam.s3Key}:`, err);
+      }
+    }
+  }
+
+  // Deletar todos os exames do paciente
+  await db.delete(exams).where(eq(exams.patientPhone, phone));
+
+  // Deletar a sessão/cadastro do paciente
+  await db.delete(patientSessions).where(eq(patientSessions.phone, phone));
+
+  // Registrar log de auditoria
+  await createAuditLog({
+    action: "exam_status_changed" as any,
+    description: `Contato excluído: ${phone}. ${patientExams.length} exame(s) removido(s). Paciente deverá se recadastrar no próximo contato.`,
+    performedBy,
+    metadata: JSON.stringify({ phone, examsDeleted: patientExams.length }),
+  });
+
+  return patientExams.length;
+}
+
+/**
+ * Exclui múltiplos contatos em lote.
+ * @returns Total de exames excluídos
+ */
+export async function deletePatients(phones: string[], performedBy?: string): Promise<number> {
+  let total = 0;
+  for (const phone of phones) {
+    total += await deletePatient(phone, performedBy);
+  }
+  return total;
 }
