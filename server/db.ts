@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, sql, count } from "drizzle-orm";
+import { and, desc, eq, isNull, isNotNull, lt, sql, count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
@@ -346,6 +346,28 @@ export async function listExamsForCleanup(olderThanDays: number) {
         eq(exams.clinicalStatus, "completed"),
         isNull(exams.deletedAt),
         lt(exams.updatedAt, cutoff)
+      )
+    );
+}
+
+/**
+ * Lista exames recebidos via WhatsApp (status=received) que ainda não foram
+ * baixados do Twilio (s3Key=null, twilioMediaUrl preenchida) e foram criados
+ * há mais de N minutos. Usado pelo cron de download automático.
+ */
+export async function listPendingDownloadExams(olderThanMinutes: number) {
+  const db = await getDb();
+  if (!db) return [];
+  // Usa NOW() do banco para evitar discrepância de timezone entre Node e MySQL
+  return db
+    .select()
+    .from(exams)
+    .where(
+      and(
+        eq(exams.status, "received"),
+        isNull(exams.s3Key),
+        isNotNull(exams.twilioMediaUrl),
+        sql`${exams.createdAt} < NOW() - INTERVAL ${olderThanMinutes} MINUTE`
       )
     );
 }

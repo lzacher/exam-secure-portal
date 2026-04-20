@@ -21,15 +21,13 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { Activity, LayoutDashboard, LogOut, PanelLeft, Settings, ShieldCheck, FileText, Users } from "lucide-react";
+import { Activity, LogOut, PanelLeft, Settings, ShieldCheck, Users } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 
 const menuItems = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-  { icon: FileText, label: "Exames", path: "/exams" },
   { icon: Users, label: "Pacientes", path: "/patients" },
   { icon: ShieldCheck, label: "Logs de Auditoria", path: "/audit" },
   { icon: Settings, label: "Configurações", path: "/settings" },

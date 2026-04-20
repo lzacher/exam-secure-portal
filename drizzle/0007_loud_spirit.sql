@@ -1,0 +1,1 @@
+ALTER TABLE `exams` MODIFY COLUMN `clinicalStatus` enum('received','downloaded','pending','in_review','completed') NOT NULL DEFAULT 'received';

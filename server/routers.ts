@@ -20,7 +20,7 @@ import {
   updateExam,
   upsertDoctorConfig,
 } from "./db";
-import { resendExamEmail, sendReplyConfirmationEmail } from "./examService";
+import { processExamOnDemand } from "./examService";
 import { runCleanupJob } from "./cron";
 import { storageGet } from "./storage";
 import { decryptBuffer } from "./crypto";
@@ -121,15 +121,40 @@ export const appRouter = router({
       }),
 
     /**
-     * Retorna o arquivo descriptografado como base64 para visualização no Dashboard.
+     * Retorna o arquivo descriptografado como base64 para visualização/download no Dashboard.
+     * Atualiza automaticamente o status para 'downloaded' na primeira vez.
      */
     getFileData: adminProcedure
       .input(z.object({ id: z.number() }))
       .query(async ({ input, ctx }) => {
-        const exam = await getExamById(input.id);
+        let exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
+
+        // Se o arquivo ainda não foi processado (Opção C: download sob demanda)
         if (!exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Arquivo do exame não disponível." });
+          if (!exam.twilioMediaUrl) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Arquivo do exame não disponível (arquivo removido ou URL Twilio expirada).",
+            });
+          }
+          // Processar sob demanda: download + criptografia + S3
+          try {
+            await processExamOnDemand(input.id, ctx.req.ip);
+          } catch (err: any) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: `Erro ao processar arquivo: ${err?.message ?? "Erro desconhecido"}`,
+            });
+          }
+          // Recarregar exame após processamento
+          exam = await getExamById(input.id);
+          if (!exam || !exam.s3Key || !exam.encryptionIv || !exam.encryptionTag) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Falha ao processar arquivo do exame.",
+            });
+          }
         }
 
         const { url } = await storageGet(exam.s3Key);
@@ -138,10 +163,15 @@ export const appRouter = router({
         const encryptedBuffer = Buffer.from(response.data);
         const fileBuffer = decryptBuffer(encryptedBuffer, exam.encryptionIv, exam.encryptionTag);
 
+        // Atualizar status para 'downloaded' se ainda estiver como 'received'
+        if (exam.clinicalStatus === "received") {
+          await updateExam(input.id, { clinicalStatus: "downloaded" });
+        }
+
         await createAuditLog({
           examId: input.id,
           action: "admin_viewed_file",
-          description: `Admin visualizou arquivo do exame #${input.id} no Dashboard`,
+          description: `Admin visualizou/baixou arquivo do exame #${input.id}`,
           performedBy: ctx.user.email ?? ctx.user.openId,
           ipAddress: ctx.req.ip,
           metadata: JSON.stringify({ mimeType: exam.mimeType }),
@@ -184,35 +214,16 @@ export const appRouter = router({
           metadata: JSON.stringify({ patientPhone: exam.patientPhone }),
         });
 
-        // Enviar e-mail de confirmação ao médico (silencioso em caso de falha)
-        try {
-          const config = await getDoctorConfig();
-          if (config && config.emailNotificationEnabled !== 0) {
-            await sendReplyConfirmationEmail({
-              examId: input.id,
-              doctorEmail: config.doctorEmail,
-              doctorName: config.doctorName,
-              fromEmail: config.fromEmail,
-              fromName: config.fromName,
-              patientName: exam.patientName ?? exam.patientPhone,
-              patientPhone: exam.patientPhone,
-              replyText: input.message,
-            });
-          }
-        } catch (emailErr) {
-          console.warn("[routers] Falha ao enviar e-mail de confirmação de resposta:", emailErr);
-        }
-
         return { success: true };
       }),
 
     /**
-     * Atualiza o status clínico do exame.
+     * Atualiza o status do exame (recebido → baixado → pendente → concluído).
      */
     updateClinicalStatus: adminProcedure
       .input(z.object({
         id: z.number(),
-        clinicalStatus: z.enum(["received", "in_review", "completed"]),
+        clinicalStatus: z.enum(["received", "downloaded", "pending", "in_review", "completed"]),
       }))
       .mutation(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
@@ -222,6 +233,8 @@ export const appRouter = router({
 
         const statusLabels: Record<string, string> = {
           received: "Recebido",
+          downloaded: "Baixado",
+          pending: "Pendente",
           in_review: "Em Análise",
           completed: "Concluído",
         };
@@ -229,7 +242,7 @@ export const appRouter = router({
         await createAuditLog({
           examId: input.id,
           action: "exam_status_changed",
-          description: `Status clínico do exame #${input.id} alterado para "${statusLabels[input.clinicalStatus]}" por ${ctx.user.email ?? ctx.user.openId}`,
+          description: `Status do exame #${input.id} alterado para "${statusLabels[input.clinicalStatus]}" por ${ctx.user.email ?? ctx.user.openId}`,
           performedBy: ctx.user.email ?? ctx.user.openId,
           ipAddress: ctx.req.ip,
           metadata: JSON.stringify({ clinicalStatus: input.clinicalStatus }),
@@ -240,17 +253,15 @@ export const appRouter = router({
 
     /**
      * Deleção híbrida: remove arquivo S3, preserva metadados de auditoria.
+     * Pode ser executada em qualquer status.
      */
     deleteFile: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input, ctx }) => {
         const exam = await getExamById(input.id);
         if (!exam) throw new TRPCError({ code: "NOT_FOUND", message: "Exame não encontrado." });
-        if (exam.clinicalStatus !== "completed") {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "O arquivo só pode ser removido após o exame ser marcado como Concluído.",
-          });
+        if (exam.deletedAt) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Arquivo já foi removido." });
         }
         await deleteExamFile(input.id, "manual", ctx.user.email ?? ctx.user.openId);
         return { success: true };
@@ -263,13 +274,6 @@ export const appRouter = router({
       .mutation(async () => {
         const count = await runCleanupJob();
         return { success: true, deleted: count };
-      }),
-
-    resend: adminProcedure
-      .input(z.object({ id: z.number() }))
-      .mutation(async ({ input, ctx }) => {
-        await resendExamEmail(input.id, ctx.user.email ?? ctx.user.openId);
-        return { success: true };
       }),
 
     stats: adminProcedure.query(async () => {

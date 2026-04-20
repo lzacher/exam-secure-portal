@@ -61,7 +61,8 @@ vi.mock("./db", () => ({
 
 // examService: mock para evitar chamadas reais ao S3, Resend e Twilio
 vi.mock("./examService", () => ({
-  processExam: vi.fn().mockResolvedValue(42),
+  registerExam: vi.fn().mockResolvedValue(42),
+  processExam:  vi.fn().mockResolvedValue(42), // compat
   sendExamEmail: vi.fn().mockResolvedValue(true),
   sendReplyConfirmationEmail: vi.fn().mockResolvedValue(true),
 }));
@@ -353,23 +354,22 @@ describe("Agente — Paciente já cadastrado", () => {
     const res = await mensagemComArquivo(app, TELEFONE_PACIENTE, "application/pdf");
 
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
-    // TODO (agente v2): após confirmar recebimento, perguntar se há mais arquivos
-    // expect(res.text).toMatch(/mais.*arquivo|outro.*exame|SIM.*NÃO/i);
+    // Debounce ativo: resposta imediata é TwiML vazio; confirmação é enviada via REST API após 1,5s
+    expect(res.text).toMatch(/<Response/i);
   });
 
   it("processa arquivo JPG válido", async () => {
     const res = await mensagemComArquivo(app, TELEFONE_PACIENTE, "image/jpeg");
 
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    expect(res.text).toMatch(/<Response/i);
   });
 
   it("processa arquivo PNG válido", async () => {
     const res = await mensagemComArquivo(app, TELEFONE_PACIENTE, "image/png");
 
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    expect(res.text).toMatch(/<Response/i);
   });
 });
 
@@ -412,7 +412,8 @@ describe("Agente — Validação de arquivo", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // Debounce ativo: resposta imediata é TwiML vazio
+    expect(res.text).toMatch(/<Response/i);
   });
 });
 

@@ -10,7 +10,8 @@
  * Novidades em relação ao v1:
  *   - Coleta CPF após o nome para desambiguação de identidade
  *   - Validação síncrona de formato e tamanho ANTES de responder ao paciente
- *   - Pergunta "há mais arquivos?" após cada recebimento
+ *   - Resposta imediata via TwiML a cada arquivo (sem debounce)
+ *   - Pergunta "á mais arquivos?" após cada recebimento
  *   - Estados SIM/NÃO para agrupamento de múltiplos arquivos em sessão
  *   - Encerramento automático de sessão por timeout (30 min)
  *   - Limite de 3 tentativas de CPF inválido
@@ -24,7 +25,7 @@
 
 import { Request, Response, Router } from "express";
 import twilio from "twilio";
-import { processExam } from "./examService";
+import { registerExam } from "./examService";
 import {
   getPatientSession,
   updateExamsPatientName,
@@ -34,10 +35,10 @@ import {
 
 const router = Router();
 
-// ── Constantes ─────────────────────────────────────────────────────────────────
+// ── Constantes ─────────────────────────────────────────────────────────────────────────────────
 
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos
-const MAX_CPF_ATTEMPTS   = 3;
+const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
+const MAX_CPF_ATTEMPTS    = 3;
 const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 // ── Utilitários ────────────────────────────────────────────────────────────────
@@ -271,22 +272,21 @@ router.post("/twilio", async (req: Request, res: Response) => {
       return;
     }
 
-    // ── Arquivo válido: confirmar recebimento e perguntar se há mais ───────
+    // ── Arquivo válido: resposta imediata via TwiML (sem debounce) ─────────────────────────────────
+    // Cada arquivo recebido gera uma resposta imediata com a pergunta "deseja enviar mais?".
+    // O registro no banco ocorre em background (setImmediate) sem bloquear a resposta.
     const novoContador = examsInSession + 1;
-    await upsertPatientSession(From, {
-      sessionState: "waiting_more",
-      examsInSession: novoContador,
-    } as any);
-
     const greeting = patientName ? `, ${patientName}` : "";
+
+    // Responder imediatamente via TwiML
     res.send(twiml(
       `✅ Exame recebido com sucesso${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
     ));
 
-    // Processar em background
+    // Registrar exame e atualizar sessão em background
     setImmediate(async () => {
-      try {
-        const examId = await processExam({
+      await Promise.all([
+        registerExam({
           messageSid: MessageSid,
           from: From,
           body: Body ?? "",
@@ -294,11 +294,14 @@ router.post("/twilio", async (req: Request, res: Response) => {
           mediaContentType: MediaContentType0,
           numMedia,
           patientName: patientName ?? undefined,
-        }, ipAddress);
-        console.log(`[Webhook v2] Exame #${examId} processado para ${From} (${patientName ?? "sem nome"})`);
-      } catch (error: any) {
-        console.error(`[Webhook v2] Erro ao processar exame de ${From}:`, error?.message);
-      }
+        }, ipAddress)
+          .then((examId) => console.log(`[Webhook v2] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"}) — aguardando download sob demanda`))
+          .catch((error: any) => console.error(`[Webhook v2] Erro ao registrar exame de ${From}:`, error?.message)),
+        upsertPatientSession(From, {
+          sessionState: "waiting_more",
+          examsInSession: novoContador,
+        } as any),
+      ]);
     });
 
     return;

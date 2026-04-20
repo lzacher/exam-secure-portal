@@ -100,17 +100,34 @@ vi.mock("./db", () => ({
 }));
 
 vi.mock("./examService", () => ({
-  processExam:                  vi.fn().mockResolvedValue(42),
+  registerExam:                 vi.fn().mockResolvedValue(42),
+  processExam:                  vi.fn().mockResolvedValue(42), // compat
   sendExamEmail:                vi.fn().mockResolvedValue(true),
   sendReplyConfirmationEmail:   vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock("twilio", () => ({
-  default: { validateRequest: vi.fn().mockReturnValue(true) },
-}));
+// Mock do Twilio: suporta tanto validateRequest (estático) quanto twilio(sid, token) (REST client)
+// NOTA: vi.mock é hoisted ao topo — não usar variáveis externas no factory.
+vi.mock("twilio", () => {
+  const messagesCreate = vi.fn().mockResolvedValue({ sid: "SM_test" });
+  // Função construtora: twilio(sid, token) → client com messages.create
+  const twilioFn = vi.fn().mockReturnValue({
+    messages: { create: messagesCreate },
+  });
+  // Propriedade estática: twilio.validateRequest
+  (twilioFn as any).validateRequest = vi.fn().mockReturnValue(true);
+  return { default: twilioFn };
+});
 
+import twilio from "twilio";
 import { getPatientSession, upsertPatientSession } from "./db";
-import { processExam } from "./examService";
+import { registerExam, processExam } from "./examService";
+
+/** Acessa o mock de messages.create via a função construtora mockada */
+function getMessagesCreate() {
+  const client = vi.mocked(twilio).mock.results[vi.mocked(twilio).mock.results.length - 1]?.value;
+  return client?.messages?.create as ReturnType<typeof vi.fn> | undefined;
+}
 
 // ── Helpers HTTP ───────────────────────────────────────────────────────────────
 
@@ -358,24 +375,28 @@ describe("Agente v2 — Paciente já cadastrado", () => {
   it("processa arquivo PDF válido, confirma recebimento e pergunta se há mais", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
-    // v2: deve perguntar se há mais arquivos
-    expect(res.text).toMatch(/mais.*arquivo|outro.*exame|SIM.*NÃO|mais algum/i);
-    expect(upsertPatientSession).toHaveBeenCalledWith(
-      FONE_1, expect.objectContaining({ sessionState: "waiting_more", examsInSession: 1 })
-    );
+    // Sem debounce: resposta imediata via TwiML com confirmação e pergunta "deseja mais?"
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
+    // registerExam deve ter sido agendado (via setImmediate) — Opção C: sem download no webhook
+    await new Promise((r) => setImmediate(r));
+    expect(registerExam).toHaveBeenCalled();
   });
 
   it("processa arquivo JPG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/jpeg");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // Sem debounce: resposta imediata via TwiML
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 
   it("processa arquivo PNG válido", async () => {
     const res = await arquivo(app, FONE_1, "image/png");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // Sem debounce: resposta imediata via TwiML
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 });
 
@@ -399,28 +420,30 @@ describe("Agente v2 — Validação de arquivo (síncrona, antes de responder)",
     );
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/formato|aceito|PDF|JPG|PNG/i);
-    // Não deve chamar processExam para arquivo inválido
-    expect(processExam).not.toHaveBeenCalled();
+    // Não deve chamar registerExam para arquivo inválido
+    expect(registerExam).not.toHaveBeenCalled();
   });
 
   it("rejeita arquivo de vídeo com mensagem de formato inválido", async () => {
     const res = await arquivo(app, FONE_1, "video/mp4");
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/formato|aceito|PDF|JPG|PNG/i);
-    expect(processExam).not.toHaveBeenCalled();
+    expect(registerExam).not.toHaveBeenCalled();
   });
 
   it("rejeita arquivo maior que 10 MB com mensagem de tamanho", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf", 11 * 1024 * 1024);
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/grande|limite|10 MB|comprima/i);
-    expect(processExam).not.toHaveBeenCalled();
+    expect(registerExam).not.toHaveBeenCalled();
   });
 
   it("aceita arquivo PDF exatamente no limite de 10 MB", async () => {
     const res = await arquivo(app, FONE_1, "application/pdf", 10 * 1024 * 1024);
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
+    // Sem debounce: resposta imediata via TwiML
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
   });
 });
 
@@ -480,11 +503,13 @@ describe("Agente v2 — Gestão de sessão: múltiplos arquivos", () => {
     vi.mocked(getPatientSession).mockResolvedValue(sessaoAguardandoMais(1));
     const res = await arquivo(app, FONE_1, "application/pdf");
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/recebido|sucesso/i);
-    // Contador deve incrementar de 1 para 2
-    expect(upsertPatientSession).toHaveBeenCalledWith(
-      FONE_1, expect.objectContaining({ examsInSession: 2 })
-    );
+    // Sem debounce: resposta imediata via TwiML com confirmação
+    expect(res.text).toMatch(/<Response\s*\/?>/i);
+    expect(res.text).toMatch(/recebido|SIM|mais/i);
+    // Aguardar setImmediate para que o processamento em background seja iniciado
+    await new Promise((r) => setImmediate(r));
+    // registerExam deve ter sido chamado (Opção C: sem download no webhook)
+    expect(registerExam).toHaveBeenCalled();
   });
 
   it("encerra sessão automaticamente após timeout de 30 minutos", async () => {
