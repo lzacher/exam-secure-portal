@@ -1,6 +1,6 @@
 /**
  * Testes do job de download automático de exames pendentes.
- * Verifica que o runAutoDownloadJob processa exames pending_download
+ * Verifica que o runAutoDownloadJob processa exames received (sem s3Key)
  * com mais de 30 minutos e trata falhas corretamente.
  */
 
@@ -35,7 +35,7 @@ function makeExam(id: number, overrides: Record<string, unknown> = {}) {
     patientPhone: `whatsapp:+5551999990${String(id).padStart(3, "0")}`,
     patientName: `Paciente ${id}`,
     twilioMediaUrl: `https://api.twilio.com/media/${id}`,
-    status: "pending_download",
+    status: "received",
     mimeType: "application/pdf",
     ...overrides,
   };
