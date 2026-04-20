@@ -1,7 +1,7 @@
 /**
  * Testes do job de download automático de exames pendentes.
  * Verifica que o runAutoDownloadJob processa exames received (sem s3Key)
- * com mais de 5 minutos (TESTE) e trata falhas corretamente.
+ * com mais de 30 minutos e trata falhas corretamente.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -126,11 +126,11 @@ describe("runAutoDownloadJob", () => {
     });
   });
 
-  it("chama listPendingDownloadExams com 5 minutos (modo teste)", async () => {
+  it("chama listPendingDownloadExams com 30 minutos", async () => {
     mockListPending.mockResolvedValue([]);
 
     await runAutoDownloadJob();
 
-    expect(mockListPending).toHaveBeenCalledWith(5);
+    expect(mockListPending).toHaveBeenCalledWith(30);
   });
 });
