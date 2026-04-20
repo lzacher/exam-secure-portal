@@ -1,3 +1,4 @@
+import React from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -438,7 +439,18 @@ function PatientRow({ patient }: { patient: any }) {
 // ── Página principal ───────────────────────────────────────────────────────────
 
 export default function Patients() {
+  const utils = trpc.useUtils();
   const { data: patients, isLoading, refetch } = trpc.patients.list.useQuery();
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await Promise.all([
+      refetch(),
+      utils.patients.getHistory.invalidate(),
+    ]);
+    setIsRefreshing(false);
+  };
 
   return (
     <DashboardLayout>
@@ -454,9 +466,9 @@ export default function Patients() {
               Exames agrupados por paciente — clique para expandir
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Atualizar
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+            {isRefreshing ? 'Atualizando...' : 'Atualizar'}
           </Button>
         </div>
 
