@@ -158,3 +158,7 @@
 - [ ] package.json: remover dependência resend
 - [ ] Criar .env.example com variáveis necessárias para VPS (sem Resend, sem OAuth Manus)
 - [ ] Rodar testes e verificar compilação sem erros
+
+## Fix v1.5.1 — Visualização de PDF no popup (Pacientes)
+
+- [x] Patients.tsx: corrigir popup de visualização para usar iframe com data URI para PDFs e img tag para imagens

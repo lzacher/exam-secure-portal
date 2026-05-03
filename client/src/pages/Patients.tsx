@@ -104,6 +104,7 @@ function ExamRow({ exam, onRefetch }: {
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [fileData, setFileData] = useState<{ base64: string; mimeType: string; filename: string } | null>(null);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [loadingFile, setLoadingFile] = useState(false);
 
   const utils = trpc.useUtils();
@@ -138,6 +139,17 @@ function ExamRow({ exam, onRefetch }: {
     try {
       const result = await utils.exams.getFileData.fetch({ id: exam.id });
       setFileData(result);
+      // Para PDFs: criar Blob URL para evitar bloqueio de data: URI em iframes
+      if (result.mimeType === "application/pdf") {
+        const byteChars = atob(result.base64);
+        const byteArr = new Uint8Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) byteArr[i] = byteChars.charCodeAt(i);
+        const blob = new Blob([byteArr], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        setPdfBlobUrl(url);
+      } else {
+        setPdfBlobUrl(null);
+      }
       setPreviewOpen(true);
       onRefetch();
     } catch (e: any) {
@@ -310,7 +322,13 @@ function ExamRow({ exam, onRefetch }: {
       </div>
 
       {/* Modal de visualização */}
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+      <Dialog open={previewOpen} onOpenChange={(open) => {
+        if (!open && pdfBlobUrl) {
+          URL.revokeObjectURL(pdfBlobUrl);
+          setPdfBlobUrl(null);
+        }
+        setPreviewOpen(open);
+      }}>
         <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-sm font-medium">
@@ -319,13 +337,19 @@ function ExamRow({ exam, onRefetch }: {
             </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-auto min-h-0">
-            {fileData && (
+            {fileData ? (
               fileData.mimeType === "application/pdf" ? (
-                <iframe
-                  src={`data:application/pdf;base64,${fileData.base64}`}
-                  className="w-full h-[70vh] rounded border"
-                  title="Visualização do exame"
-                />
+                pdfBlobUrl ? (
+                  <iframe
+                    src={pdfBlobUrl}
+                    className="w-full h-[70vh] rounded border"
+                    title="Visualização do exame"
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-[70vh] text-muted-foreground text-sm">
+                    Preparando visualização do PDF...
+                  </div>
+                )
               ) : (
                 <img
                   src={`data:${fileData.mimeType};base64,${fileData.base64}`}
@@ -333,6 +357,10 @@ function ExamRow({ exam, onRefetch }: {
                   className="max-w-full mx-auto rounded border"
                 />
               )
+            ) : (
+              <div className="flex items-center justify-center h-[70vh] text-muted-foreground text-sm">
+                Carregando arquivo...
+              </div>
             )}
           </div>
           <div className="flex justify-end pt-2 border-t">
