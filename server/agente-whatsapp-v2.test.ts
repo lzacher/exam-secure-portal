@@ -90,10 +90,9 @@ vi.mock("./db", () => ({
   getDoctorConfig: vi.fn().mockResolvedValue({
     doctorName: "Dr. Leonardo Zacher",
     doctorEmail: "dr@example.com",
-    maxFileSizeBytes: 10 * 1024 * 1024,
+    maxFileSizeBytes: 10485760,
     emailNotificationEnabled: 1,
     emailAttachmentEnabled: 1,
-    pushNotificationsEnabled: 1,
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),

@@ -53,7 +53,6 @@ vi.mock("./db", () => ({
     maxFileSizeBytes: 10 * 1024 * 1024,
     emailNotificationEnabled: 1,
     emailAttachmentEnabled: 1,
-    pushNotificationsEnabled: 1,
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),

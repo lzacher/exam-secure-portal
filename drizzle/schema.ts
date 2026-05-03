@@ -120,8 +120,6 @@ export const doctorConfigs = mysqlTable("doctor_configs", {
   maxFileSizeBytes: bigint("maxFileSizeBytes", { mode: "number" }).default(
     10 * 1024 * 1024
   ),
-  /** Notificações push ativas */
-  pushNotificationsEnabled: int("pushNotificationsEnabled").default(1),
   /** Enviar arquivo em anexo no email (0 = apenas notificação leve, 1 = com anexo) */
   emailAttachmentEnabled: int("emailAttachmentEnabled").default(1),
   /** Enviar e-mail de notificação ao receber exame (0 = desativado, 1 = ativado) */

@@ -20,7 +20,6 @@ export default function Settings() {
     fromEmail: "exames@noreply.com",
     fromName: "Portal Seguro de Exames",
     maxFileSizeMB: 10,
-    pushNotificationsEnabled: true,
     emailNotificationEnabled: true,
     emailAttachmentEnabled: true,
     autoDeleteDays: 0,
@@ -36,7 +35,6 @@ export default function Settings() {
         fromEmail: config.fromEmail ?? "onboarding@resend.dev",
         fromName: config.fromName ?? "Portal Seguro de Exames",
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
-        pushNotificationsEnabled: config.pushNotificationsEnabled === 1,
         emailNotificationEnabled: config.emailNotificationEnabled !== 0,
         emailAttachmentEnabled: config.emailAttachmentEnabled !== 0,
         autoDeleteDays: config.autoDeleteDays ?? 0,
@@ -62,7 +60,6 @@ export default function Settings() {
       fromEmail: form.fromEmail,
       fromName: form.fromName,
       maxFileSizeBytes: Math.round(form.maxFileSizeMB * 1024 * 1024),
-      pushNotificationsEnabled: form.pushNotificationsEnabled,
       emailNotificationEnabled: form.emailNotificationEnabled,
       emailAttachmentEnabled: form.emailAttachmentEnabled,
       autoDeleteDays: form.autoDeleteDays,
@@ -205,18 +202,6 @@ export default function Settings() {
                   <p className="text-xs text-muted-foreground">
                     Arquivos aceitos: PDF, JPG, PNG. Máximo recomendado: 10 MB.
                   </p>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border p-4">
-                  <div>
-                    <p className="text-sm font-medium">Notificações push</p>
-                    <p className="text-xs text-muted-foreground">
-                      Receber notificação quando um novo exame chegar
-                    </p>
-                  </div>
-                  <Switch
-                    checked={form.pushNotificationsEnabled}
-                    onCheckedChange={(v) => setForm((f) => ({ ...f, pushNotificationsEnabled: v }))}
-                  />
                 </div>
                 <div className="flex items-center justify-between rounded-lg border p-4">
                   <div>
