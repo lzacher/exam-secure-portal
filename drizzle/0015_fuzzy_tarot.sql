@@ -1,0 +1,1 @@
+ALTER TABLE `doctor_configs` DROP COLUMN `pushNotificationsEnabled`;
