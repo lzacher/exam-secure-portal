@@ -63,10 +63,6 @@ export const exams = mysqlTable("exams", {
     .notNull(),
   /** Mensagem de erro, se houver */
   errorMessage: text("errorMessage"),
-  /** Email do médico para o qual foi enviado */
-  sentToEmail: varchar("sentToEmail", { length: 320 }),
-  /** Data/hora do envio por email */
-  sentAt: timestamp("sentAt"),
   /** Texto da mensagem enviada pelo paciente via WhatsApp */
   messageBody: text("messageBody"),
   /** Texto da resposta enviada ao paciente pelo médico */
@@ -104,26 +100,18 @@ export const doctorConfigs = mysqlTable("doctor_configs", {
   id: int("id").autoincrement().primaryKey(),
   /** Nome do médico */
   doctorName: varchar("doctorName", { length: 256 }).notNull(),
-  /** Email de destino dos exames */
+  /** Email de destino dos exames (mantido para identificação, não usado para envio) */
   doctorEmail: varchar("doctorEmail", { length: 320 }).notNull(),
   /** CRM do médico */
   doctorCrm: varchar("doctorCrm", { length: 32 }),
   /** Especialidade */
   specialty: varchar("specialty", { length: 128 }),
-  /** Email remetente (from) configurado no Resend */
-  fromEmail: varchar("fromEmail", { length: 320 }).default("exames@noreply.com").notNull(),
-  /** Nome exibido no remetente */
-  fromName: varchar("fromName", { length: 128 }).default("Portal Seguro de Exames").notNull(),
   /** Tipos de arquivo aceitos (JSON array) - gerenciado via código */
   acceptedMimeTypes: text("acceptedMimeTypes"),
   /** Tamanho máximo em bytes (padrão 10 MB) */
   maxFileSizeBytes: bigint("maxFileSizeBytes", { mode: "number" }).default(
     10 * 1024 * 1024
   ),
-  /** Enviar arquivo em anexo no email (0 = apenas notificação leve, 1 = com anexo) */
-  emailAttachmentEnabled: int("emailAttachmentEnabled").default(1),
-  /** Enviar e-mail de notificação ao receber exame (0 = desativado, 1 = ativado) */
-  emailNotificationEnabled: int("emailNotificationEnabled").default(1),
   /** Prazo em dias para deleção automática de exames concluídos (0 = desativado) */
   autoDeleteDays: int("autoDeleteDays").default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

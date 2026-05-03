@@ -3,9 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle2, Mail, Settings as SettingsIcon, Shield, User } from "lucide-react";
+import { CheckCircle2, Settings as SettingsIcon, Shield, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -17,11 +16,7 @@ export default function Settings() {
     doctorEmail: "",
     doctorCrm: "",
     specialty: "",
-    fromEmail: "exames@noreply.com",
-    fromName: "Portal Seguro de Exames",
     maxFileSizeMB: 10,
-    emailNotificationEnabled: true,
-    emailAttachmentEnabled: true,
     autoDeleteDays: 0,
   });
 
@@ -32,11 +27,7 @@ export default function Settings() {
         doctorEmail: config.doctorEmail ?? "",
         doctorCrm: config.doctorCrm ?? "",
         specialty: config.specialty ?? "",
-        fromEmail: config.fromEmail ?? "onboarding@resend.dev",
-        fromName: config.fromName ?? "Portal Seguro de Exames",
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
-        emailNotificationEnabled: config.emailNotificationEnabled !== 0,
-        emailAttachmentEnabled: config.emailAttachmentEnabled !== 0,
         autoDeleteDays: config.autoDeleteDays ?? 0,
       });
     }
@@ -57,11 +48,7 @@ export default function Settings() {
       doctorEmail: form.doctorEmail,
       doctorCrm: form.doctorCrm || undefined,
       specialty: form.specialty || undefined,
-      fromEmail: form.fromEmail,
-      fromName: form.fromName,
       maxFileSizeBytes: Math.round(form.maxFileSizeMB * 1024 * 1024),
-      emailNotificationEnabled: form.emailNotificationEnabled,
-      emailAttachmentEnabled: form.emailAttachmentEnabled,
       autoDeleteDays: form.autoDeleteDays,
     });
   };
@@ -75,7 +62,7 @@ export default function Settings() {
             Configurações
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Configure o médico destinatário e as preferências do sistema
+            Configure os dados do médico e as preferências do sistema
           </p>
         </div>
 
@@ -92,10 +79,10 @@ export default function Settings() {
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
                   <User className="h-4 w-4" />
-                  Dados do Médico Destinatário
+                  Dados do Médico
                 </CardTitle>
                 <CardDescription>
-                  Os exames recebidos serão encaminhados para este médico
+                  Informações de identificação do médico responsável pelo portal
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -111,15 +98,17 @@ export default function Settings() {
                     />
                   </div>
                   <div className="col-span-2 space-y-1.5">
-                    <Label htmlFor="doctorEmail">Email de destino *</Label>
+                    <Label htmlFor="doctorEmail">Email de contato</Label>
                     <Input
                       id="doctorEmail"
                       type="email"
                       value={form.doctorEmail}
                       onChange={(e) => setForm((f) => ({ ...f, doctorEmail: e.target.value }))}
                       placeholder="medico@clinica.com.br"
-                      required
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Usado apenas para identificação — nenhum email é enviado automaticamente nesta versão.
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="doctorCrm">CRM</Label>
@@ -127,7 +116,7 @@ export default function Settings() {
                       id="doctorCrm"
                       value={form.doctorCrm}
                       onChange={(e) => setForm((f) => ({ ...f, doctorCrm: e.target.value }))}
-                      placeholder="CRM/SP 123456"
+                      placeholder="CRM/RS 123456"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -136,46 +125,9 @@ export default function Settings() {
                       id="specialty"
                       value={form.specialty}
                       onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))}
-                      placeholder="Cardiologia"
+                      placeholder="Urologia"
                     />
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Email Remetente */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Mail className="h-4 w-4" />
-                  Configurações de Email (Resend)
-                </CardTitle>
-                <CardDescription>
-                  Configure o remetente dos emails enviados ao médico
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="fromName">Nome do remetente</Label>
-                  <Input
-                    id="fromName"
-                    value={form.fromName}
-                    onChange={(e) => setForm((f) => ({ ...f, fromName: e.target.value }))}
-                    placeholder="Portal Seguro de Exames"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="fromEmail">Email remetente</Label>
-                  <Input
-                    id="fromEmail"
-                    type="email"
-                    value={form.fromEmail}
-                    onChange={(e) => setForm((f) => ({ ...f, fromEmail: e.target.value }))}
-                    placeholder="exames@seudominio.com"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    O domínio deve estar verificado no Resend.
-                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -203,39 +155,13 @@ export default function Settings() {
                     Arquivos aceitos: PDF, JPG, PNG. Máximo recomendado: 10 MB.
                   </p>
                 </div>
-                <div className="flex items-center justify-between rounded-lg border p-4">
-                  <div>
-                    <p className="text-sm font-medium">Notificação por e-mail ao receber exame</p>
-                    <p className="text-xs text-muted-foreground">
-                      Quando desativado, nenhum e-mail é enviado — acesse o Dashboard para ver os exames
-                    </p>
-                  </div>
-                  <Switch
-                    checked={form.emailNotificationEnabled}
-                    onCheckedChange={(v) => setForm((f) => ({ ...f, emailNotificationEnabled: v }))}
-                  />
-                </div>
-                {form.emailNotificationEnabled && (
-                  <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div>
-                      <p className="text-sm font-medium">Enviar exame em anexo no e-mail</p>
-                      <p className="text-xs text-muted-foreground">
-                        Quando desativado, o e-mail é apenas uma notificação leve com link para o Dashboard
-                      </p>
-                    </div>
-                    <Switch
-                      checked={form.emailAttachmentEnabled}
-                      onCheckedChange={(v) => setForm((f) => ({ ...f, emailAttachmentEnabled: v }))}
-                    />
-                  </div>
-                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="autoDeleteDays">Deleção automática de arquivos (dias)</Label>
                   <Input
                     id="autoDeleteDays"
                     type="number"
                     min={0}
-                    max={30}
+                    max={365}
                     value={form.autoDeleteDays}
                     onChange={(e) => setForm((f) => ({ ...f, autoDeleteDays: Number(e.target.value) }))}
                   />
@@ -254,7 +180,7 @@ export default function Settings() {
           </form>
         )}
 
-        {/* Webhook Info */}
+        {/* Variáveis de ambiente */}
         <Card className="border-dashed bg-muted/30">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Variáveis de ambiente necessárias</CardTitle>
@@ -264,8 +190,10 @@ export default function Settings() {
               {[
                 ["TWILIO_ACCOUNT_SID", "Account SID do Twilio"],
                 ["TWILIO_AUTH_TOKEN", "Auth Token do Twilio"],
-                ["RESEND_API_KEY", "Chave de API do Resend"],
+                ["TWILIO_WHATSAPP_FROM", "Número WhatsApp Business (ex: whatsapp:+5551...)"],
                 ["ENCRYPTION_KEY", "Chave de criptografia AES-256 (64 hex chars)"],
+                ["DATABASE_URL", "String de conexão MySQL/MariaDB"],
+                ["JWT_SECRET", "Segredo para assinatura dos cookies de sessão"],
               ].map(([key, desc]) => (
                 <div key={key} className="flex items-start gap-2">
                   <span className="text-primary font-semibold">{key}</span>

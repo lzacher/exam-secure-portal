@@ -293,28 +293,20 @@ export const appRouter = router({
       .input(
         z.object({
           doctorName: z.string().min(2).max(256),
-          doctorEmail: z.string().email().max(320),
+          doctorEmail: z.string().email().max(320).optional(),
           doctorCrm: z.string().max(32).optional(),
           specialty: z.string().max(128).optional(),
-          fromEmail: z.string().email().max(320).optional(),
-          fromName: z.string().max(128).optional(),
           maxFileSizeBytes: z.number().min(1024).max(50 * 1024 * 1024).optional(),
-          emailAttachmentEnabled: z.boolean().optional(),
-          emailNotificationEnabled: z.boolean().optional(),
-          autoDeleteDays: z.number().min(0).max(30).optional(),
+          autoDeleteDays: z.number().min(0).max(365).optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
         const data = {
           doctorName: input.doctorName,
-          doctorEmail: input.doctorEmail,
+          doctorEmail: input.doctorEmail ?? "",
           doctorCrm: input.doctorCrm ?? null,
           specialty: input.specialty ?? null,
-          fromEmail: input.fromEmail ?? "exames@noreply.com",
-          fromName: input.fromName ?? "Portal Seguro de Exames",
           maxFileSizeBytes: input.maxFileSizeBytes ?? 10 * 1024 * 1024,
-          emailAttachmentEnabled: input.emailAttachmentEnabled !== false ? 1 : 0,
-          emailNotificationEnabled: input.emailNotificationEnabled !== false ? 1 : 0,
           autoDeleteDays: input.autoDeleteDays ?? 0,
         };
         const id = await upsertDoctorConfig(data);
@@ -324,8 +316,6 @@ export const appRouter = router({
           performedBy: ctx.user.email ?? ctx.user.openId,
           metadata: JSON.stringify({
             doctorEmail: input.doctorEmail,
-            emailAttachmentEnabled: data.emailAttachmentEnabled,
-            emailNotificationEnabled: data.emailNotificationEnabled,
             autoDeleteDays: data.autoDeleteDays,
           }),
         });

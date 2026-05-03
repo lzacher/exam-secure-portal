@@ -149,3 +149,12 @@
 - [x] cron.ts: runCleanupJob deve excluir patient_sessions quando todos os exames do paciente forem deletados
 - [x] Excluir registro incorreto "Siga As Instruções..." do banco de dados
 - [x] Testes: cobrir fix QR Code, deletePatient, deleteContacts
+
+## Melhorias v1.5.0 — Remoção do Resend e criação do .env.example (branch feature/vps-ready)
+
+- [ ] schema.ts: remover colunas fromEmail, fromName, emailAttachmentEnabled, emailNotificationEnabled
+- [ ] routers.ts: remover campos de email do config.upsert e procedure exams.resend
+- [ ] Settings.tsx: remover seção de configuração de email e toggles de notificação por email
+- [ ] package.json: remover dependência resend
+- [ ] Criar .env.example com variáveis necessárias para VPS (sem Resend, sem OAuth Manus)
+- [ ] Rodar testes e verificar compilação sem erros

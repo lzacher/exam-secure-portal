@@ -403,13 +403,6 @@ export default function Exams() {
                         : "—",
                     ],
                     ["Status", STATUS_MAP[detail.status]?.label ?? detail.status],
-                    ["Enviado para", detail.sentToEmail ?? "—"],
-                    [
-                      "Enviado em",
-                      detail.sentAt
-                        ? new Date(detail.sentAt).toLocaleString("pt-BR")
-                        : "—",
-                    ],
                     ["Recebido em", new Date(detail.createdAt).toLocaleString("pt-BR")],
                   ].map(([label, value]) => (
                     <div key={label} className="bg-muted/50 rounded-lg p-3">
