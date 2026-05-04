@@ -1,0 +1,258 @@
+direction: down
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+title: {
+  label: "MedSuite — Arquitetura na VPS Hostinger"
+  near: top-center
+  shape: text
+  style: {
+    font-size: 32
+    bold: true
+    font-color: "#0f172a"
+  }
+}
+
+# ─── CAMADA 1: ATORES ──────────────────────────────────────────────────────────
+
+paciente: {
+  label: "👤 Paciente\n(WhatsApp)"
+  shape: rectangle
+  style: {
+    fill: "#dbeafe"
+    stroke: "#2563eb"
+    font-color: "#1e3a8a"
+    bold: true
+    border-radius: 12
+    font-size: 16
+  }
+}
+
+medico: {
+  label: "🩺 Médico\n(Navegador Web)"
+  shape: rectangle
+  style: {
+    fill: "#dcfce7"
+    stroke: "#16a34a"
+    font-color: "#14532d"
+    bold: true
+    border-radius: 12
+    font-size: 16
+  }
+}
+
+# ─── CAMADA 2: TWILIO ──────────────────────────────────────────────────────────
+
+twilio: {
+  label: "📱 Twilio\nWhatsApp Business API\n+55 (51) 9964-6586\ntwilio.com"
+  shape: rectangle
+  style: {
+    fill: "#fef3c7"
+    stroke: "#d97706"
+    font-color: "#78350f"
+    bold: true
+    border-radius: 12
+    font-size: 15
+  }
+}
+
+# ─── CAMADA 3: VPS ─────────────────────────────────────────────────────────────
+
+vps: {
+  label: "🖥️  VPS Hostinger KVM 4 — Ubuntu 24.04\nIP: 187.77.55.169  |  srv1633059.hstgr.cloud\nDocker v29 + Docker Compose v5"
+  style: {
+    fill: "#f8fafc"
+    stroke: "#475569"
+    stroke-width: 3
+    stroke-dash: 5
+    border-radius: 16
+    font-color: "#1e293b"
+    bold: true
+    font-size: 15
+  }
+
+  traefik: {
+    label: "🔀 Traefik\nReverse Proxy\nTLS/HTTPS — Porta 443\nLet's Encrypt"
+    shape: rectangle
+    style: {
+      fill: "#e0f2fe"
+      stroke: "#0284c7"
+      font-color: "#0c4a6e"
+      bold: true
+      border-radius: 10
+      font-size: 14
+    }
+  }
+
+  app: {
+    label: "⚙️  medsuite-app\nNode.js 22 + Express 4\ntRPC 11 + Drizzle ORM\nPorta 3000"
+    shape: rectangle
+    style: {
+      fill: "#ede9fe"
+      stroke: "#7c3aed"
+      font-color: "#3b0764"
+      bold: true
+      border-radius: 10
+      font-size: 14
+    }
+  }
+
+  mysql: {
+    label: "🗄️  medsuite-mysql\nMySQL 8.0\nPorta 3306\n\nTabelas:\nusers · exams\npatient_sessions\naudit_logs"
+    shape: cylinder
+    style: {
+      fill: "#fce7f3"
+      stroke: "#db2777"
+      font-color: "#831843"
+      bold: true
+      font-size: 14
+    }
+  }
+
+  minio: {
+    label: "🪣  medsuite-minio\nMinIO (S3 Compatível)\nPorta 9000\n\nBucket: medsuite-exams\nArquivos criptografados\nAES-256-GCM"
+    shape: cylinder
+    style: {
+      fill: "#fef9c3"
+      stroke: "#ca8a04"
+      font-color: "#713f12"
+      bold: true
+      font-size: 14
+    }
+  }
+
+  traefik -> app: {
+    label: "HTTP\n:3000"
+    style: {
+      stroke: "#0284c7"
+      font-color: "#0284c7"
+      bold: true
+    }
+  }
+
+  app -> mysql: {
+    label: "Drizzle ORM\nSessões · Exames\nPacientes · Logs"
+    style: {
+      stroke: "#db2777"
+      font-color: "#9d174d"
+      bold: true
+    }
+  }
+
+  app -> minio: {
+    label: "AWS S3 SDK\nUpload (criptografado)\nDownload (presigned URL)"
+    style: {
+      stroke: "#ca8a04"
+      font-color: "#92400e"
+      bold: true
+    }
+  }
+}
+
+# ─── CONEXÕES EXTERNAS ─────────────────────────────────────────────────────────
+
+paciente -> twilio: {
+  label: "① Envia PDF/JPG/PNG\npelo WhatsApp"
+  style: {
+    stroke: "#2563eb"
+    font-color: "#1d4ed8"
+    bold: true
+    font-size: 13
+  }
+}
+
+twilio -> vps.traefik: {
+  label: "② Webhook POST\n/api/webhook/twilio\nHTTPS + Assinatura HMAC-SHA1"
+  style: {
+    stroke: "#d97706"
+    font-color: "#92400e"
+    bold: true
+    font-size: 13
+  }
+}
+
+twilio -> vps.app: {
+  label: "③ Download do arquivo\n(URL temporária Twilio)\nAutenticação Basic Auth"
+  style: {
+    stroke: "#d97706"
+    font-color: "#92400e"
+    stroke-dash: 4
+    font-size: 13
+  }
+}
+
+vps.app -> twilio: {
+  label: "④ TwiML Response\n\"✅ Exame recebido!\"\n(~1-2 segundos)"
+  style: {
+    stroke: "#16a34a"
+    font-color: "#15803d"
+    bold: true
+    font-size: 13
+  }
+}
+
+medico -> vps.traefik: {
+  label: "⑤ Acesso ao Dashboard\nHTTPS · Login email/senha\nJWT Cookie"
+  style: {
+    stroke: "#16a34a"
+    font-color: "#15803d"
+    bold: true
+    font-size: 13
+  }
+}
+
+vps.minio -> medico: {
+  label: "⑥ URL Presignada (1h)\nArquivo decriptografado\nVisualize ou Baixe"
+  style: {
+    stroke: "#ca8a04"
+    font-color: "#713f12"
+    stroke-dash: 4
+    bold: true
+    font-size: 13
+  }
+}
+
+# ─── LEGENDA ───────────────────────────────────────────────────────────────────
+
+legenda: {
+  near: bottom-right
+  label: "Legenda"
+  style: {
+    fill: "#f1f5f9"
+    stroke: "#94a3b8"
+    border-radius: 10
+    font-color: "#334155"
+    bold: true
+    font-size: 14
+  }
+
+  l1: {
+    label: "──────  Fluxo síncrono (tempo real)"
+    shape: text
+    style: { font-color: "#334155"; font-size: 13 }
+  }
+  l2: {
+    label: "- - - -  Fluxo assíncrono / sob demanda"
+    shape: text
+    style: { font-color: "#334155"; font-size: 13 }
+  }
+  l3: {
+    label: "🔒  Criptografia AES-256-GCM em todos os arquivos"
+    shape: text
+    style: { font-color: "#334155"; font-size: 13 }
+  }
+  l4: {
+    label: "🐳  4 containers Docker Compose na mesma rede"
+    shape: text
+    style: { font-color: "#334155"; font-size: 13 }
+  }
+  l5: {
+    label: "📋  Audit log de todas as ações (LGPD)"
+    shape: text
+    style: { font-color: "#334155"; font-size: 13 }
+  }
+}
