@@ -12,7 +12,7 @@ import { getDoctorConfig, listExamsForCleanup, deleteExamFile, listPendingDownlo
 import { processExamOnDemand } from "./examService";
 
 const AUTO_DOWNLOAD_INTERVAL_MS = 5 * 60 * 1000;  // 5 minutos
-const AUTO_DOWNLOAD_AFTER_MINUTES = 30;            // baixar após 30min do envio (antes que a URL do Twilio expire)
+const AUTO_DOWNLOAD_AFTER_MINUTES = 5;             // baixar após 5min do envio (temporário para teste; voltar para 30 em produção)
 
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
 let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -71,8 +71,8 @@ export async function runAutoDownloadJob(): Promise<{ success: number; failed: n
 
   for (const exam of pending) {
     try {
-      // Marcar como auto_downloading para evitar processamento duplo
-      await updateExam(exam.id, { status: "auto_downloading" });
+      // Marcar como downloading para evitar processamento duplo
+      await updateExam(exam.id, { status: "downloading" });
 
       await processExamOnDemand(exam.id);
       success++;
@@ -82,9 +82,9 @@ export async function runAutoDownloadJob(): Promise<{ success: number; failed: n
       const errorMsg = err?.message ?? "Erro desconhecido no download automático";
       console.error(`[Cron] AutoDownload: falha no exame #${exam.id} (${exam.patientName ?? exam.patientPhone}): ${errorMsg}`);
 
-      // Marcar como failed com mensagem de erro para exibir no dashboard
+      // Marcar como error com mensagem de erro para exibir no dashboard
       await updateExam(exam.id, {
-        status: "failed",
+        status: "error",
         errorMessage: `Download automático falhou: ${errorMsg}`,
       }).catch(() => {});
 

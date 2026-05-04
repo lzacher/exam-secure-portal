@@ -374,7 +374,7 @@ export async function listPendingDownloadExams(olderThanMinutes: number) {
         eq(exams.status, "received"),
         isNull(exams.s3Key),
         isNotNull(exams.twilioMediaUrl),
-        sql`${exams.createdAt} < NOW() - INTERVAL ${olderThanMinutes} MINUTE`
+        sql`${exams.createdAt} < NOW() - INTERVAL ${sql.raw(String(olderThanMinutes))} MINUTE`
       )
     );
 }

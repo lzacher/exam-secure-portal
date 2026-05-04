@@ -1,0 +1,1 @@
+ALTER TABLE `exams` MODIFY COLUMN `status` enum('received','pending_download','downloading','auto_downloading','encrypted','uploaded','sent','error','failed') NOT NULL DEFAULT 'received';

@@ -127,6 +127,13 @@
       "when": 1777842689870,
       "tag": "0017_true_northstar",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1777863101133,
+      "tag": "0018_amazing_hex",
+      "breakpoints": true
     }
   ]
 }

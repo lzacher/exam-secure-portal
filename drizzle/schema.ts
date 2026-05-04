@@ -55,8 +55,10 @@ export const exams = mysqlTable("exams", {
   status: mysqlEnum("status", [
     "received",
     "pending_download",
+    "downloading",
     "auto_downloading",
     "encrypted",
+    "uploaded",
     "sent",
     "error",
     "failed",

@@ -153,6 +153,7 @@ export async function processExamOnDemand(
       encryptionIv: iv,
       encryptionTag: tag,
       status: "sent",
+      clinicalStatus: "downloaded",
     });
 
     await createAuditLog({
