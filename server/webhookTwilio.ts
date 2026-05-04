@@ -155,15 +155,25 @@ function validateTwilioSignature(req: Request): boolean {
   const host = req.headers["host"];
   const path = req.originalUrl;
 
+  // URL base configurável via variável de ambiente (para VPS/produção)
+  const webhookBaseUrl = process.env.WEBHOOK_BASE_URL;
   const urlVariants = [
-    "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
+    // URL configurada explicitamente via env var (mais confiável)
+    webhookBaseUrl ? `${webhookBaseUrl}${path}` : null,
+    // URLs dinâmicas baseadas nos headers do proxy reverso
     forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}${path}` : null,
     forwardedHost ? `https://${forwardedHost}${path}` : null,
     forwardedProto && host ? `${forwardedProto}://${host}${path}` : null,
     host ? `https://${host}${path}` : null,
+    // URL legada do Manus (mantida para compatibilidade)
+    "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
   ].filter(Boolean) as string[];
 
   const uniqueUrls = Array.from(new Set(urlVariants));
+
+  // Log de diagnóstico (remover após confirmar funcionamento)
+  console.log(`[Webhook] Headers: proto=${forwardedProto} host=${forwardedHost} x-host=${host} path=${path}`);
+  console.log(`[Webhook] Testando ${uniqueUrls.length} URLs:`, uniqueUrls);
 
   for (const url of uniqueUrls) {
     try {

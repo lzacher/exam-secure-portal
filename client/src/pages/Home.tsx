@@ -20,7 +20,7 @@ export default function Home() {
             variant="outline"
             size="sm"
             className="border-white/20 text-white hover:bg-white/10 bg-transparent"
-         onClick={() => { window.location.href = getLoginUrl(); }}  >
+            onClick={() => setLocation("/login")}>
             Acesso Médico
           </Button>
         </div>
@@ -166,7 +166,7 @@ export default function Home() {
             variant="ghost"
             size="sm"
             className="text-slate-400 hover:text-white"
-            onClick={() => window.location.href = getLoginUrl()}
+            onClick={() => setLocation("/login")}
           >
             Acesso Médico →
           </Button>

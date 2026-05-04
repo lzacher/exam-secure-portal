@@ -162,3 +162,26 @@
 ## Fix v1.5.1 — Visualização de PDF no popup (Pacientes)
 
 - [x] Patients.tsx: corrigir popup de visualização para usar iframe com data URI para PDFs e img tag para imagens
+
+## Deploy VPS — branch feature/vps-ready
+
+- [x] Implementar autenticação local (email + senha + bcrypt + JWT)
+  - [x] server/_core/localAuth.ts — rotas POST /api/auth/login e /api/auth/logout
+  - [x] server/db.ts — função getUserByEmail()
+  - [x] drizzle/schema.ts — campo passwordHash na tabela users
+  - [x] server/_core/index.ts — registrar rotas de auth local
+  - [x] client/src/pages/Login.tsx — página de login local
+  - [x] client/src/App.tsx — rota /login
+  - [x] client/src/components/DashboardLayout.tsx — redirecionar para /login
+- [x] Corrigir Dockerfile
+  - [x] Remover COPY client/dist (output do Vite é dist/public/)
+  - [x] Instalar todas as deps (não só --prod) para resolver vite em runtime
+- [x] Criar docker-compose.yml para VPS
+- [x] Criar medsuite.env com credenciais na VPS
+- [x] Script de setup do usuário admin (scripts/setup-admin.mjs)
+- [x] Build Docker bem-sucedido na VPS
+- [x] Containers rodando em produção (medsuite-app, medsuite-mysql, medsuite-minio)
+- [x] Executar migrações do banco (SQL aplicado manualmente)
+- [x] Executar setup-admin para criar usuário admin (admin@medsuite.local / admin123)
+- [x] Testar login em https://srv1633059.hstgr.cloud/login — HTTP 200
+- [x] Atualizar webhook do Twilio para https://srv1633059.hstgr.cloud/api/webhook/twilio
