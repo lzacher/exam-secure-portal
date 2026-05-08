@@ -121,8 +121,10 @@ export async function getAIResponse(params: {
   doctorName: string;
   aiClinicInfo: string | null | undefined;
   userMessage: string;
+  /** Contexto adicional para guiar a IA neste momento específico da conversa (opcional) */
+  systemContext?: string;
 }): Promise<string | null> {
-  const { aiEnabled, geminiApiKey, doctorName, aiClinicInfo, userMessage } =
+  const { aiEnabled, geminiApiKey, doctorName, aiClinicInfo, userMessage, systemContext } =
     params;
 
   // Verificações de segurança — retorna null silenciosamente
@@ -131,7 +133,10 @@ export async function getAIResponse(params: {
   if (!userMessage?.trim()) return null;
 
   try {
-    const systemPrompt = buildSystemPrompt(doctorName, aiClinicInfo);
+    const basePrompt = buildSystemPrompt(doctorName, aiClinicInfo);
+    const systemPrompt = systemContext
+      ? `${basePrompt}\n\nContexto atual: ${systemContext}`
+      : basePrompt;
     const reply = await callGemini(geminiApiKey.trim(), systemPrompt, userMessage);
     console.log(`[GeminiAgent] Resposta gerada (${reply.length} chars) para: "${userMessage.substring(0, 50)}..."`);
     return reply;

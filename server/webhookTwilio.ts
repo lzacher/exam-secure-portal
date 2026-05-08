@@ -342,7 +342,7 @@ router.post("/twilio", async (req: Request, res: Response) => {
   // CASO B: Mensagem de TEXTO (sem arquivo)
   // ══════════════════════════════════════════════════════════════════════════
 
-  // ── Estado: aguardando nome ────────────────────────────────────────────────
+  // ── Estado: aguardando nome ────────────────────────────────────────────
   if (!session || sessionState === "awaiting_name") {
     // Textos muito curtos, URLs, saudações, mensagem do QR Code ou vazios não são aceitos como nome
     const isValidName =
@@ -356,9 +356,24 @@ router.post("/twilio", async (req: Request, res: Response) => {
 
     if (!isValidName) {
       await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
-      res.send(twiml(
-        `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`
-      ));
+      // ── Boas-vindas com IA (se habilitada) ou mensagem fixa ──────────────────
+      // A IA gera uma mensagem de boas-vindas personalizada quando o paciente
+      // envia uma saudação ou mensagem genérica. O fluxo de coleta de nome
+      // continua igual independente da IA estar ativa ou não.
+      const isGreeting = bodyText.length === 0 || isSaudacao(bodyText) || isQrCodeMessage(bodyText);
+      let welcomeMsg: string | null = null;
+      if (isGreeting) {
+        welcomeMsg = await getAIResponse({
+          aiEnabled: config?.aiEnabled ?? 0,
+          geminiApiKey: config?.geminiApiKey,
+          doctorName,
+          aiClinicInfo: config?.aiClinicInfo,
+          userMessage: bodyText || "olá",
+          systemContext: `O paciente acabou de iniciar a conversa com uma saudação ou mensagem genérica. Responda com uma mensagem de boas-vindas calorosa e profissional, apresente o canal seguro de envio de exames do consultório do ${doctorName}, e peça que o paciente responda com seu nome completo para começar o processo. Seja breve (máximo 3 linhas).`,
+        });
+      }
+      const fallbackMsg = `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`;
+      res.send(twiml(welcomeMsg ?? fallbackMsg));
       return;
     }
 
