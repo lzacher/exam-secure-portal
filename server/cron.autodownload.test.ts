@@ -67,8 +67,8 @@ describe("runAutoDownloadJob", () => {
     const result = await runAutoDownloadJob();
 
     expect(result).toEqual({ success: 1, failed: 0 });
-    // Deve marcar como auto_downloading antes de processar
-    expect(mockUpdateExam).toHaveBeenCalledWith(1, { status: "auto_downloading" });
+    // Deve marcar como downloading antes de processar
+    expect(mockUpdateExam).toHaveBeenCalledWith(1, { status: "downloading" });
     expect(mockProcessOnDemand).toHaveBeenCalledWith(1);
   });
 
@@ -91,9 +91,9 @@ describe("runAutoDownloadJob", () => {
     const result = await runAutoDownloadJob();
 
     expect(result).toEqual({ success: 0, failed: 1 });
-    // Deve marcar como failed com mensagem de erro
+    // Deve marcar como error com mensagem de erro
     expect(mockUpdateExam).toHaveBeenCalledWith(42, {
-      status: "failed",
+      status: "error",
       errorMessage: expect.stringContaining("URL do Twilio expirada"),
     });
     // Deve registrar no log de auditoria
@@ -119,9 +119,9 @@ describe("runAutoDownloadJob", () => {
 
     expect(result).toEqual({ success: 2, failed: 1 });
     expect(mockProcessOnDemand).toHaveBeenCalledTimes(3);
-    // Exame 2 deve ser marcado como failed
+    // Exame 2 deve ser marcado como error
     expect(mockUpdateExam).toHaveBeenCalledWith(2, {
-      status: "failed",
+      status: "error",
       errorMessage: expect.stringContaining("Timeout"),
     });
   });
@@ -131,6 +131,6 @@ describe("runAutoDownloadJob", () => {
 
     await runAutoDownloadJob();
 
-    expect(mockListPending).toHaveBeenCalledWith(30);
+    expect(mockListPending).toHaveBeenCalledWith(5);
   });
 });

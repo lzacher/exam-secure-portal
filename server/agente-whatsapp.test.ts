@@ -56,6 +56,11 @@ vi.mock("./db", () => ({
     autoDeleteDays: 0,
   }),
   insertAuditLog: vi.fn(),
+  createAiConversationLog: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./geminiAgent", () => ({
+  getAIResponse: vi.fn().mockResolvedValue(null),
 }));
 
 // examService: mock para evitar chamadas reais ao S3, Resend e Twilio
