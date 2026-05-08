@@ -134,6 +134,13 @@
       "when": 1777863101133,
       "tag": "0018_amazing_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1778198814416,
+      "tag": "0019_slimy_legion",
+      "breakpoints": true
     }
   ]
 }

@@ -32,6 +32,7 @@ import {
   upsertPatientSession,
   getDoctorConfig,
 } from "./db";
+import { getAIResponse } from "./geminiAgent";
 
 const router = Router();
 
@@ -445,19 +446,35 @@ router.post("/twilio", async (req: Request, res: Response) => {
       return;
     }
 
-    // Texto não reconhecido no estado waiting_more
+    // Texto não reconhecido no estado waiting_more — tenta IA, senão fallback
+    const aiReplyWaiting = await getAIResponse({
+      aiEnabled: config?.aiEnabled ?? 0,
+      geminiApiKey: config?.geminiApiKey,
+      doctorName,
+      aiClinicInfo: config?.aiClinicInfo,
+      userMessage: bodyText,
+    });
     res.send(twiml(
+      aiReplyWaiting ??
       `Você tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
     ));
     return;
   }
-
   // ── Estado: ready — paciente cadastrado enviando texto ────────────────────
+  // Tenta resposta da IA; se não disponível, usa mensagem padrão
+  const aiReplyReady = await getAIResponse({
+    aiEnabled: config?.aiEnabled ?? 0,
+    geminiApiKey: config?.geminiApiKey,
+    doctorName,
+    aiClinicInfo: config?.aiClinicInfo,
+    userMessage: bodyText,
+  });
   const nome = patientName ? `, ${patientName}` : "";
   res.send(twiml(
+    aiReplyReady ??
     `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
   ));
-});
+});;
 
 // ── Health check ───────────────────────────────────────────────────────────────
 

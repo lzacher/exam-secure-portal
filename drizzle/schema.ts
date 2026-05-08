@@ -118,6 +118,13 @@ export const doctorConfigs = mysqlTable("doctor_configs", {
   ),
   /** Prazo em dias para deleção automática de exames concluídos (0 = desativado) */
   autoDeleteDays: int("autoDeleteDays").default(0),
+  // ── Configurações do Agente IA ──────────────────────────────────────────────
+  /** Agente IA habilitado (1 = sim, 0 = não) */
+  aiEnabled: int("aiEnabled").default(0).notNull(),
+  /** API Key do Gemini (Google AI Studio) */
+  geminiApiKey: varchar("geminiApiKey", { length: 256 }),
+  /** Informações do consultório para o prompt da IA (horários, convênios, endereço, etc.) */
+  aiClinicInfo: text("aiClinicInfo"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

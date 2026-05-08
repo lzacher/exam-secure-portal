@@ -321,6 +321,31 @@ export const appRouter = router({
         });
         return { success: true, id };
       }),
+
+    updateAiConfig: adminProcedure
+      .input(
+        z.object({
+          aiEnabled: z.boolean(),
+          geminiApiKey: z.string().max(256).optional(),
+          aiClinicInfo: z.string().max(2000).optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const existing = await getDoctorConfig();
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Configuração não encontrada" });
+        await upsertDoctorConfig({
+          ...existing,
+          aiEnabled: input.aiEnabled ? 1 : 0,
+          geminiApiKey: input.geminiApiKey !== undefined ? input.geminiApiKey : (existing.geminiApiKey ?? null),
+          aiClinicInfo: input.aiClinicInfo !== undefined ? input.aiClinicInfo : (existing.aiClinicInfo ?? null),
+        });
+        await createAuditLog({
+          action: "config_updated",
+          description: `Agente IA ${input.aiEnabled ? "ativado" : "desativado"}`,
+          performedBy: ctx.user.email ?? ctx.user.openId,
+        });
+        return { success: true };
+      }),
   }),
 
   // ─── Pacientes ────────────────────────────────────────────────────────────

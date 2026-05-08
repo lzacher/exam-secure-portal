@@ -3,8 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle2, Settings as SettingsIcon, Shield, User } from "lucide-react";
+import { Bot, CheckCircle2, Eye, EyeOff, Settings as SettingsIcon, Shield, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -20,6 +21,12 @@ export default function Settings() {
     autoDeleteDays: 0,
   });
 
+  // Estado do painel de IA
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [aiClinicInfo, setAiClinicInfo] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
+
   useEffect(() => {
     if (config) {
       setForm({
@@ -30,6 +37,9 @@ export default function Settings() {
         maxFileSizeMB: config.maxFileSizeBytes ? config.maxFileSizeBytes / (1024 * 1024) : 10,
         autoDeleteDays: config.autoDeleteDays ?? 0,
       });
+      setAiEnabled((config as any).aiEnabled === 1);
+      setGeminiApiKey((config as any).geminiApiKey ?? "");
+      setAiClinicInfo((config as any).aiClinicInfo ?? "");
     }
   }, [config]);
 
@@ -41,6 +51,14 @@ export default function Settings() {
     onError: (err) => toast.error(`Erro ao salvar: ${err.message}`),
   });
 
+  const aiMutation = trpc.config.updateAiConfig.useMutation({
+    onSuccess: () => {
+      toast.success(aiEnabled ? "Agente IA ativado com sucesso!" : "Agente IA desativado.");
+      refetch();
+    },
+    onError: (err) => toast.error(`Erro ao salvar configuração da IA: ${err.message}`),
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     upsertMutation.mutate({
@@ -50,6 +68,14 @@ export default function Settings() {
       specialty: form.specialty || undefined,
       maxFileSizeBytes: Math.round(form.maxFileSizeMB * 1024 * 1024),
       autoDeleteDays: form.autoDeleteDays,
+    });
+  };
+
+  const handleSaveAi = () => {
+    aiMutation.mutate({
+      aiEnabled,
+      geminiApiKey: geminiApiKey || undefined,
+      aiClinicInfo: aiClinicInfo || undefined,
     });
   };
 
@@ -179,6 +205,110 @@ export default function Settings() {
             </Button>
           </form>
         )}
+
+        {/* ── Agente IA ─────────────────────────────────────────────────────── */}
+        <Card className={aiEnabled ? "border-primary/40 bg-primary/5" : ""}>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Bot className="h-4 w-4" />
+              Agente IA — WhatsApp
+              <span className={`ml-auto text-xs font-medium px-2 py-0.5 rounded-full ${aiEnabled ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-muted text-muted-foreground"}`}>
+                {aiEnabled ? "Ativo" : "Inativo"}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              Usa o Gemini (Google AI Studio) para responder perguntas dos pacientes no WhatsApp.
+              O fluxo de envio de exames continua funcionando normalmente mesmo com a IA desativada.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Toggle IA */}
+            <div className="flex items-center justify-between rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">Habilitar Agente IA</p>
+                <p className="text-xs text-muted-foreground">
+                  Quando desativado, o bot usa respostas fixas (comportamento original)
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={aiEnabled}
+                onClick={() => setAiEnabled((v) => !v)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${aiEnabled ? "bg-primary" : "bg-muted-foreground/30"}`}
+              >
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${aiEnabled ? "translate-x-6" : "translate-x-1"}`} />
+              </button>
+            </div>
+
+            {/* API Key */}
+            <div className="space-y-1.5">
+              <Label htmlFor="geminiApiKey">API Key do Gemini (Google AI Studio)</Label>
+              <div className="relative">
+                <Input
+                  id="geminiApiKey"
+                  type={showApiKey ? "text" : "password"}
+                  value={geminiApiKey}
+                  onChange={(e) => setGeminiApiKey(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Obtenha gratuitamente em{" "}
+                <a href="https://aistudio.google.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                  aistudio.google.com
+                </a>
+                {" "}→ Get API key → Create API key
+              </p>
+            </div>
+
+            {/* Informações do consultório */}
+            <div className="space-y-1.5">
+              <Label htmlFor="aiClinicInfo">Informações do consultório (para a IA)</Label>
+              <Textarea
+                id="aiClinicInfo"
+                value={aiClinicInfo}
+                onChange={(e) => setAiClinicInfo(e.target.value)}
+                placeholder={`Horário de atendimento: Segunda a sexta, 8h às 18h\nEndereço: Rua das Flores, 123 — Porto Alegre/RS\nConvênios aceitos: Unimed, SulAmérica, Bradesco Saúde\nTelefone: (51) 3333-4444\nTempo médio de resposta: até 24 horas úteis`}
+                rows={6}
+                maxLength={2000}
+                className="resize-none text-sm"
+              />
+              <p className="text-xs text-muted-foreground">
+                Essas informações são usadas pela IA para responder perguntas dos pacientes sobre o consultório.
+                Máximo 2.000 caracteres. ({aiClinicInfo.length}/2000)
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              onClick={handleSaveAi}
+              disabled={aiMutation.isPending}
+              variant={aiEnabled ? "default" : "outline"}
+              className="w-full"
+            >
+              <Bot className="h-4 w-4 mr-2" />
+              {aiMutation.isPending ? "Salvando..." : "Salvar Configuração da IA"}
+            </Button>
+
+            {/* Aviso de isolamento */}
+            <div className="rounded-lg bg-muted/50 border border-dashed p-3 text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">Como funciona o isolamento da IA:</p>
+              <p>• O fluxo de coleta de nome, CPF e recebimento de arquivos <strong>nunca</strong> passa pela IA</p>
+              <p>• A IA só responde mensagens de texto fora do fluxo estruturado (perguntas, saudações)</p>
+              <p>• Se a IA estiver indisponível ou desativada, o bot usa respostas fixas automaticamente</p>
+              <p>• Para desativar: basta desligar o toggle acima e salvar — sem necessidade de rebuild</p>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Variáveis de ambiente */}
         <Card className="border-dashed bg-muted/30">
