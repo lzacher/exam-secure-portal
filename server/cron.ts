@@ -12,7 +12,7 @@ import { getDoctorConfig, listExamsForCleanup, deleteExamFile, listPendingDownlo
 import { processExamOnDemand } from "./examService";
 
 const AUTO_DOWNLOAD_INTERVAL_MS = 5 * 60 * 1000;  // 5 minutos
-const AUTO_DOWNLOAD_AFTER_MINUTES = 5;             // baixar após 5min do envio (temporário para teste; voltar para 30 em produção)
+const AUTO_DOWNLOAD_AFTER_MINUTES = 5;             // baixar após 5min do envio (valor definitivo de produção)
 
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
 let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
