@@ -203,3 +203,28 @@ export const patientSessions = mysqlTable("patient_sessions", {
 
 export type PatientSession = typeof patientSessions.$inferSelect;
 export type InsertPatientSession = typeof patientSessions.$inferInsert;
+
+/**
+ * Log de conversas da IA no WhatsApp.
+ * Registra cada mensagem trocada entre paciente e agente IA.
+ */
+export const aiConversationLogs = mysqlTable("ai_conversation_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Número de telefone do paciente (formato E.164) */
+  patientPhone: varchar("patientPhone", { length: 32 }).notNull(),
+  /** Nome do paciente (se já coletado) */
+  patientName: varchar("patientName", { length: 256 }),
+  /** Mensagem enviada pelo paciente */
+  userMessage: text("userMessage").notNull(),
+  /** Resposta gerada (pela IA ou fallback fixo) */
+  botResponse: text("botResponse").notNull(),
+  /** Indica se a resposta foi gerada pela IA (1) ou pelo fallback fixo (0) */
+  wasAiResponse: int("wasAiResponse").default(0).notNull(),
+  /** Estado da conversa no momento da mensagem */
+  sessionState: varchar("sessionState", { length: 32 }),
+  /** ID do exame associado (se houver) */
+  examId: int("examId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type AiConversationLog = typeof aiConversationLogs.$inferSelect;
+export type InsertAiConversationLog = typeof aiConversationLogs.$inferInsert;

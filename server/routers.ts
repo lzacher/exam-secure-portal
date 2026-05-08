@@ -21,6 +21,10 @@ import {
   upsertDoctorConfig,
   deletePatient,
   deletePatients,
+  listAiConversationLogs,
+  countAiConversationLogs,
+  listAiConversationsByPhone,
+  listAiConversationPatients,
 } from "./db";
 import { processExamOnDemand } from "./examService";
 import { runCleanupJob } from "./cron";
@@ -407,6 +411,37 @@ export const appRouter = router({
         ]);
         return { items, total };
       }),
+  }),
+
+  // ─── Histórico de Conversas IA ─────────────────────────────────────────────
+  aiConversations: router({
+    /**
+     * Lista todas as mensagens de conversa com a IA, paginadas.
+     */
+    list: adminProcedure
+      .input(z.object({
+        limit: z.number().min(1).max(200).default(50),
+        offset: z.number().min(0).default(0),
+        phone: z.string().optional(),
+      }))
+      .query(async ({ input }) => {
+        if (input.phone) {
+          const items = await listAiConversationsByPhone(input.phone, input.limit);
+          return { items, total: items.length };
+        }
+        const [items, total] = await Promise.all([
+          listAiConversationLogs(input.limit, input.offset),
+          countAiConversationLogs(),
+        ]);
+        return { items, total };
+      }),
+
+    /**
+     * Lista pacientes distintos que tiveram conversa com a IA.
+     */
+    patients: adminProcedure.query(async () => {
+      return listAiConversationPatients();
+    }),
   }),
 });
 

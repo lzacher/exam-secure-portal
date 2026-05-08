@@ -2,11 +2,14 @@ import { and, desc, eq, isNull, isNotNull, lt, sql, count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   InsertUser,
+  aiConversationLogs,
   auditLogs,
   doctorConfigs,
   exams,
   patientSessions,
   users,
+  type AiConversationLog,
+  type InsertAiConversationLog,
   type InsertAuditLog,
   type InsertDoctorConfig,
   type InsertExam,
@@ -435,4 +438,77 @@ export async function deletePatients(phones: string[], performedBy?: string): Pr
     total += await deletePatient(phone, performedBy);
   }
   return total;
+}
+
+// ─── AI Conversation Logs ─────────────────────────────────────────────────────
+
+/**
+ * Registra uma mensagem de conversa da IA no banco.
+ */
+export async function createAiConversationLog(data: InsertAiConversationLog) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(aiConversationLogs).values(data);
+  } catch (err) {
+    console.warn("[AI Log] Falha ao registrar conversa:", err);
+  }
+}
+
+/**
+ * Lista o histórico de conversas da IA com paginação.
+ */
+export async function listAiConversationLogs(limit = 100, offset = 0): Promise<AiConversationLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(aiConversationLogs)
+    .orderBy(desc(aiConversationLogs.createdAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+/**
+ * Conta o total de logs de conversa da IA.
+ */
+export async function countAiConversationLogs(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const result = await db.select({ count: sql<number>`count(*)` }).from(aiConversationLogs);
+  return Number(result[0]?.count ?? 0);
+}
+
+/**
+ * Lista conversas de um paciente específico pelo telefone.
+ */
+export async function listAiConversationsByPhone(phone: string, limit = 50): Promise<AiConversationLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(aiConversationLogs)
+    .where(eq(aiConversationLogs.patientPhone, phone))
+    .orderBy(desc(aiConversationLogs.createdAt))
+    .limit(limit);
+}
+
+/**
+ * Lista pacientes únicos que tiveram conversas com a IA.
+ */
+export async function listAiConversationPatients() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      patientPhone: aiConversationLogs.patientPhone,
+      patientName: aiConversationLogs.patientName,
+      totalMessages: sql<number>`count(*)`,
+      aiMessages: sql<number>`sum(${aiConversationLogs.wasAiResponse})`,
+      lastMessageAt: sql<Date>`max(${aiConversationLogs.createdAt})`,
+    })
+    .from(aiConversationLogs)
+    .groupBy(aiConversationLogs.patientPhone, aiConversationLogs.patientName)
+    .orderBy(desc(sql`max(${aiConversationLogs.createdAt})`));
+  return rows;
 }

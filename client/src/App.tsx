@@ -11,6 +11,7 @@ import Exams from "./pages/Exams";
 import Settings from "./pages/Settings";
 import AuditLogs from "./pages/AuditLogs";
 import Patients from "./pages/Patients";
+import AIConversations from "./pages/AIConversations";
 
 function Router() {
   return (
@@ -22,6 +23,7 @@ function Router() {
       <Route path="/settings" component={Settings} />
       <Route path="/patients" component={Patients} />
       <Route path="/audit" component={AuditLogs} />
+      <Route path="/ai-conversations" component={AIConversations} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

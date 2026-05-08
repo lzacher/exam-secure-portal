@@ -31,6 +31,7 @@ import {
   updateExamsPatientName,
   upsertPatientSession,
   getDoctorConfig,
+  createAiConversationLog,
 } from "./db";
 import { getAIResponse } from "./geminiAgent";
 
@@ -373,7 +374,19 @@ router.post("/twilio", async (req: Request, res: Response) => {
         });
       }
       const fallbackMsg = `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`;
-      res.send(twiml(welcomeMsg ?? fallbackMsg));
+      const finalWelcomeMsg = welcomeMsg ?? fallbackMsg;
+      // Registrar log de conversa (apenas para saudações/mensagens genéricas)
+      if (isGreeting) {
+        setImmediate(() => createAiConversationLog({
+          patientPhone: From,
+          patientName: patientName ?? undefined,
+          userMessage: bodyText || "(saudação)",
+          botResponse: finalWelcomeMsg,
+          wasAiResponse: welcomeMsg ? 1 : 0,
+          sessionState: "awaiting_name",
+        } as any));
+      }
+      res.send(twiml(finalWelcomeMsg));
       return;
     }
 
@@ -469,10 +482,16 @@ router.post("/twilio", async (req: Request, res: Response) => {
       aiClinicInfo: config?.aiClinicInfo,
       userMessage: bodyText,
     });
-    res.send(twiml(
-      aiReplyWaiting ??
-      `Você tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
-    ));
+    const finalWaitingMsg = aiReplyWaiting ?? `Você tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`;
+    setImmediate(() => createAiConversationLog({
+      patientPhone: From,
+      patientName: patientName ?? undefined,
+      userMessage: bodyText,
+      botResponse: finalWaitingMsg,
+      wasAiResponse: aiReplyWaiting ? 1 : 0,
+      sessionState: "waiting_more",
+    } as any));
+    res.send(twiml(finalWaitingMsg));
     return;
   }
   // ── Estado: ready — paciente cadastrado enviando texto ────────────────────
@@ -485,10 +504,16 @@ router.post("/twilio", async (req: Request, res: Response) => {
     userMessage: bodyText,
   });
   const nome = patientName ? `, ${patientName}` : "";
-  res.send(twiml(
-    aiReplyReady ??
-    `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
-  ));
+  const finalReadyMsg = aiReplyReady ?? `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`;
+  setImmediate(() => createAiConversationLog({
+    patientPhone: From,
+    patientName: patientName ?? undefined,
+    userMessage: bodyText,
+    botResponse: finalReadyMsg,
+    wasAiResponse: aiReplyReady ? 1 : 0,
+    sessionState: "ready",
+  } as any));
+  res.send(twiml(finalReadyMsg));
 });;
 
 // ── Health check ───────────────────────────────────────────────────────────────
