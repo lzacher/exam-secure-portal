@@ -1,25 +1,25 @@
 /**
- * Webhook para receber mensagens do Twilio WhatsApp Business — Agente v2
+ * Webhook para receber mensagens do Twilio WhatsApp Business — Agente v3 (Exam-secureCPF)
  *
  * Máquina de estados da conversa (sessionState):
- *   "awaiting_name"  → primeiro contato, aguardando nome completo (≥5 chars)
- *   "awaiting_cpf"   → nome coletado, aguardando CPF válido (11 dígitos)
- *   "ready"          → cadastro completo, pode enviar exames
- *   "waiting_more"   → arquivo recebido, aguardando SIM/NÃO para mais arquivos
+ *   "awaiting_cpf"  → primeiro contato, aguardando CPF válido (11 dígitos)
+ *   "ready"         → CPF validado via API, paciente identificado, pode enviar exames
+ *   "waiting_more"  → arquivo recebido, aguardando SIM/NÃO para mais arquivos
  *
- * Novidades em relação ao v1:
- *   - Coleta CPF após o nome para desambiguação de identidade
- *   - Validação síncrona de formato e tamanho ANTES de responder ao paciente
- *   - Resposta imediata via TwiML a cada arquivo (sem debounce)
- *   - Pergunta "á mais arquivos?" após cada recebimento
- *   - Estados SIM/NÃO para agrupamento de múltiplos arquivos em sessão
- *   - Encerramento automático de sessão por timeout (30 min)
- *   - Limite de 3 tentativas de CPF inválido
+ * Mudanças em relação ao Agente v2:
+ *   - REMOVIDO: coleta de nome digitado pelo paciente (estado "awaiting_name")
+ *   - ADICIONADO: consulta à API FonteData após validação local do CPF
+ *   - ADICIONADO: saudação personalizada com nome oficial da Receita Federal
+ *   - ADICIONADO: campos cpfVerified e cpfApiName na sessão
+ *   - Fallback gracioso se a API de CPF estiver indisponível
  *
  * Segurança:
  *   - Validação de assinatura HMAC-SHA1 do Twilio (X-Twilio-Signature)
+ *   - Validação local mod-11 antes de qualquer chamada externa
+ *   - Consulta API FonteData para confirmar situação cadastral
  *   - Apenas tipos de arquivo aceitos (PDF, JPG, PNG)
  *   - Limite de tamanho de arquivo
+ *   - Limite de 3 tentativas de CPF inválido
  *   - Logs de auditoria em cada etapa
  */
 
@@ -32,19 +32,22 @@ import {
   upsertPatientSession,
   getDoctorConfig,
 } from "./db";
+import { consultarCpf, pronome } from "./cpfService";
+import { buscarPacienteAmigo } from "./amigoService";
 
 const router = Router();
 
-// ── Constantes ─────────────────────────────────────────────────────────────────────────────────
+// ── Constantes ──────────────────────────────────────────────────────────────
 
 const SESSION_TIMEOUT_MS  = 30 * 60 * 1000; // 30 minutos
 const MAX_CPF_ATTEMPTS    = 3;
 const ACCEPTED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
-// ── Utilitários ────────────────────────────────────────────────────────────────
+// ── Utilitários ─────────────────────────────────────────────────────────────
 
 /**
  * Valida CPF usando o algoritmo oficial dos dígitos verificadores.
+ * Mantido aqui para compatibilidade com testes existentes.
  */
 export function validarCPF(cpf: string): boolean {
   const n = cpf.replace(/\D/g, "");
@@ -61,35 +64,12 @@ export function validarCPF(cpf: string): boolean {
 }
 
 /**
- * Mensagem pré-preenchida do QR Code — deve ser tratada como primeiro contato,
- * não como nome do paciente.
+ * Mensagem pré-preenchida do QR Code — tratada como primeiro contato.
  */
 export const QR_CODE_PREFILLED_MESSAGE = "siga as instrucoes para enviar seus exames para o dr. zacher de maneira segura";
 
-/** Saudações e palavras comuns que não são nomes válidos */
-const SAUDACOES_BLOQUEADAS = [
-  "ola", "oi", "bom dia", "boa tarde", "boa noite", "boas",
-  "hello", "hi", "hey", "tudo bem", "tudo bom", "ok", "okay",
-  "sim", "nao", "nao", "obrigado", "obrigada", "valeu", "vlw",
-  "opa", "eai", "e ai", "ae", "opa", "boa", "blz", "beleza",
-  "quero enviar", "enviar exame", "exame", "teste", "test",
-];
-
-/**
- * Verifica se o texto é uma saudação ou palavra comum (não é um nome).
- */
-function isSaudacao(text: string): boolean {
-  const normalizado = text
-    .toLowerCase()
-    .trim()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  return SAUDACOES_BLOQUEADAS.some(s => normalizado === s || normalizado.startsWith(s + " ") && normalizado.length < s.length + 4);
-}
-
 /**
  * Verifica se o texto é a mensagem pré-preenchida do QR Code.
- * Essa mensagem não deve ser interpretada como nome do paciente.
  */
 export function isQrCodeMessage(text: string): boolean {
   const normalizado = text
@@ -97,20 +77,7 @@ export function isQrCodeMessage(text: string): boolean {
     .trim()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-  // Verifica se começa com os primeiros 30 caracteres da mensagem do QR Code
   return normalizado.startsWith(QR_CODE_PREFILLED_MESSAGE.substring(0, 30));
-}
-
-/**
- * Normaliza nome: capitaliza cada palavra, remove espaços extras.
- */
-function normalizeName(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\s+/g, " ")
-    .split(" ")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(" ");
 }
 
 /**
@@ -156,7 +123,7 @@ function validateTwilioSignature(req: Request): boolean {
   const path = req.originalUrl;
 
   const urlVariants = [
-    "https://examportal-ze9lozzd.manus.space/api/webhook/twilio",
+    process.env.WEBHOOK_BASE_URL ? `${process.env.WEBHOOK_BASE_URL}/api/webhook/twilio` : null,
     forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}${path}` : null,
     forwardedHost ? `https://${forwardedHost}${path}` : null,
     forwardedProto && host ? `${forwardedProto}://${host}${path}` : null,
@@ -183,7 +150,7 @@ function twiml(message: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Message>${message}</Message>\n</Response>`;
 }
 
-// ── Handler principal ──────────────────────────────────────────────────────────
+// ── Handler principal ────────────────────────────────────────────────────────
 
 router.post("/twilio", async (req: Request, res: Response) => {
   if (!validateTwilioSignature(req)) {
@@ -213,27 +180,36 @@ router.post("/twilio", async (req: Request, res: Response) => {
     getDoctorConfig(),
   ]);
 
-  const maxFileSize    = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
-  const doctorName     = config?.doctorName ?? "Dr. Zacher";
-  // Determinar o estado efetivo da sessão:
-  // - Sessões legadas (state='named', sessionState=null/undefined) sem CPF → awaiting_cpf
-  // - Sessões legadas (state='named', sessionState=null/undefined) com CPF → ready
-  // - Sessões novas: usar sessionState salvo
+  const maxFileSize = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
+  const doctorName  = config?.doctorName ?? "Dr. Zacher";
+
+  // ── Determinar estado da sessão ────────────────────────────────────────────
+  // Compatibilidade com sessões legadas do agente v2 (que tinham estado "named"):
+  // - state='named' com CPF → ready
+  // - state='named' sem CPF → awaiting_cpf
+  // - estado "awaiting_name" do v2 → remapear para awaiting_cpf
   const rawSessionState = (session as any)?.sessionState;
   const hasCpf = !!(session as any)?.cpf;
   const isLegacySession = session && (!rawSessionState || rawSessionState === "awaiting_name") && session.state === "named";
+
   let sessionState: string;
   if (!session) {
-    sessionState = "awaiting_name";
+    sessionState = "awaiting_cpf";
   } else if (isLegacySession) {
     sessionState = hasCpf ? "ready" : "awaiting_cpf";
-    // Migrar sessão legada para o novo estado no banco (em background)
     setImmediate(async () => {
       await upsertPatientSession(From, { sessionState: hasCpf ? "ready" : "awaiting_cpf" });
     });
+  } else if (rawSessionState === "awaiting_name") {
+    // Sessão do agente v2 ainda em awaiting_name → redirecionar para awaiting_cpf
+    sessionState = "awaiting_cpf";
+    setImmediate(async () => {
+      await upsertPatientSession(From, { sessionState: "awaiting_cpf" });
+    });
   } else {
-    sessionState = rawSessionState ?? "awaiting_name";
+    sessionState = rawSessionState ?? "awaiting_cpf";
   }
+
   const patientName    = session?.patientName ?? null;
   const cpfAttempts    = (session as any)?.cpfAttempts ?? 0;
   const examsInSession = (session as any)?.examsInSession ?? 0;
@@ -257,18 +233,11 @@ router.post("/twilio", async (req: Request, res: Response) => {
   // ══════════════════════════════════════════════════════════════════════════
   if (numMedia > 0 && MediaUrl0) {
 
-    // Paciente sem cadastro completo não pode enviar arquivo ainda
-    if (!session || sessionState === "awaiting_name") {
-      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
+    // Paciente sem CPF validado não pode enviar arquivo ainda
+    if (!session || sessionState === "awaiting_cpf") {
+      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_cpf" } as any);
       res.send(twiml(
-        `Olá! Antes de enviar seu exame, preciso identificar você.\n\nPor favor, responda com seu *nome completo*:`
-      ));
-      return;
-    }
-
-    if (sessionState === "awaiting_cpf") {
-      res.send(twiml(
-        `Olá, ${patientName}! Antes de enviar o exame, preciso confirmar seu CPF.\n\nPor favor, envie seus *11 números do CPF* (sem pontos ou traços):`
+        `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nAntes de enviar seu exame, preciso confirmar sua identidade.\n\nPor favor, envie seus *11 números do CPF* (sem pontos ou traços):\n\nExemplo: 52998224725`
       ));
       return;
     }
@@ -292,13 +261,10 @@ router.post("/twilio", async (req: Request, res: Response) => {
       return;
     }
 
-    // ── Arquivo válido: resposta imediata via TwiML (sem debounce) ─────────────────────────────────
-    // Cada arquivo recebido gera uma resposta imediata com a pergunta "deseja enviar mais?".
-    // O registro no banco ocorre em background (setImmediate) sem bloquear a resposta.
+    // ── Arquivo válido: resposta imediata ──────────────────────────────────
     const novoContador = examsInSession + 1;
-    const greeting = patientName ? `, ${patientName}` : "";
+    const greeting     = patientName ? `, ${patientName}` : "";
 
-    // Responder imediatamente via TwiML
     res.send(twiml(
       `✅ Exame recebido com sucesso${greeting}!\n\nVocê tem mais algum arquivo para enviar?\n\nResponda *SIM* para enviar mais ou *NÃO* para encerrar.`
     ));
@@ -315,8 +281,8 @@ router.post("/twilio", async (req: Request, res: Response) => {
           numMedia,
           patientName: patientName ?? undefined,
         }, ipAddress)
-          .then((examId) => console.log(`[Webhook v2] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"}) — aguardando download sob demanda`))
-          .catch((error: any) => console.error(`[Webhook v2] Erro ao registrar exame de ${From}:`, error?.message)),
+          .then((examId) => console.log(`[Webhook v3] Exame #${examId} registrado para ${From} (${patientName ?? "sem nome"})`))
+          .catch((error: any) => console.error(`[Webhook v3] Erro ao registrar exame de ${From}:`, error?.message)),
         upsertPatientSession(From, {
           sessionState: "waiting_more",
           examsInSession: novoContador,
@@ -331,92 +297,177 @@ router.post("/twilio", async (req: Request, res: Response) => {
   // CASO B: Mensagem de TEXTO (sem arquivo)
   // ══════════════════════════════════════════════════════════════════════════
 
-  // ── Estado: aguardando nome ────────────────────────────────────────────────
-  if (!session || sessionState === "awaiting_name") {
-    // Textos muito curtos, URLs, saudações, mensagem do QR Code ou vazios não são aceitos como nome
-    const isValidName =
-      bodyText.length >= 5 &&
-      bodyText.length <= 100 &&
-      !bodyText.startsWith("http") &&
-      /[a-zA-ZÀ-ÿ]/.test(bodyText) &&
-      !isSaudacao(bodyText) &&
-      !isQrCodeMessage(bodyText) &&  // ignora mensagem pré-preenchida do QR Code
-      bodyText.trim().split(" ").length >= 2; // exige pelo menos nome e sobrenome
+  // ── Estado: aguardando CPF ─────────────────────────────────────────────────
+  if (!session || sessionState === "awaiting_cpf") {
+    const cpfDigitos = bodyText.replace(/\D/g, "");
 
-    if (!isValidName) {
-      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_name" } as any);
+    // Mensagem do QR Code ou texto sem dígitos suficientes → pedir CPF
+    const pareceSerCpf = cpfDigitos.length >= 11;
+    if (!pareceSerCpf || isQrCodeMessage(bodyText)) {
+      await upsertPatientSession(From, { state: "new", sessionState: "awaiting_cpf" } as any);
       res.send(twiml(
-        `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara identificar seu exame corretamente, por favor responda com seu *nome completo*:`
+        `Olá! Bem-vindo ao canal seguro do consultório do *${doctorName}*. 👋\n\nPara confirmar sua identidade e encaminhar seus exames corretamente, envie seus *11 números do CPF* (sem pontos ou traços):\n\nExemplo: 52998224725`
       ));
       return;
     }
 
-    // Nome válido: salvar e pedir CPF
-    const nome = normalizeName(bodyText);
-    await upsertPatientSession(From, {
-      patientName: nome,
-      state: "named",
-      sessionState: "awaiting_cpf",
-      cpfAttempts: 0,
-    } as any);
-    await updateExamsPatientName(From, nome);
-    console.log(`[Webhook v2] Nome coletado para ${From}: ${nome}`);
+    // ── Validação local (mod-11) — sem custo, síncrona ────────────────────
+    if (!validarCPF(cpfDigitos)) {
+      const novasAttempts = cpfAttempts + 1;
 
-    res.send(twiml(
-      `Obrigado, *${nome}*! 😊\n\nAgora, para confirmar sua identidade, envie seus *11 números do CPF* (sem pontos ou traços):\n\nExemplo: 52998224725`
-    ));
-    return;
-  }
+      if (novasAttempts >= MAX_CPF_ATTEMPTS) {
+        await upsertPatientSession(From, {
+          sessionState: "awaiting_cpf",
+          cpf: null,
+          cpfAttempts: 0,
+          state: "new",
+        } as any);
+        res.send(twiml(
+          `❌ Número de tentativas excedido.\n\nPor favor, entre em contato diretamente com o consultório para regularizar seu cadastro.\n\nSe preferir tentar novamente, envie seu *CPF* para reiniciar.`
+        ));
+        return;
+      }
 
-  // ── Estado: aguardando CPF ─────────────────────────────────────────────────
-  if (sessionState === "awaiting_cpf") {
-    const cpfDigitos = bodyText.replace(/\D/g, "");
+      await upsertPatientSession(From, { cpfAttempts: novasAttempts } as any);
+      const restantes = MAX_CPF_ATTEMPTS - novasAttempts;
+      res.send(twiml(
+        `❌ CPF inválido. Por favor, verifique e envie novamente os *11 números* sem pontos ou traços.\n\n(${restantes} tentativa${restantes > 1 ? "s" : ""} restante${restantes > 1 ? "s" : ""})`
+      ));
+      return;
+    }
 
-    if (validarCPF(cpfDigitos)) {
-      // CPF válido: avançar para ready
+    // ── Consulta à API de CPF (FonteData) ─────────────────────────────────
+    // CPF passou na validação local — agora consultamos a Receita Federal
+    const resultado = await consultarCpf(cpfDigitos);
+
+    if (!resultado.ok) {
+      // ── CPF com situação irregular ──────────────────────────────────────
+      if (resultado.motivo === "irregular") {
+        await upsertPatientSession(From, {
+          sessionState: "awaiting_cpf",
+          cpfAttempts: 0,
+          state: "new",
+        } as any);
+        res.send(twiml(
+          `⚠️ Seu CPF consta com situação irregular na Receita Federal.\n\nPor favor, entre em contato com o consultório para orientações:\n📞 Entre em contato diretamente com o ${doctorName}.`
+        ));
+        return;
+      }
+
+      // ── CPF não encontrado na base ──────────────────────────────────────
+      if (resultado.motivo === "nao_encontrado") {
+        const novasAttempts = cpfAttempts + 1;
+        await upsertPatientSession(From, { cpfAttempts: novasAttempts } as any);
+        const restantes = MAX_CPF_ATTEMPTS - novasAttempts;
+        if (novasAttempts >= MAX_CPF_ATTEMPTS) {
+          await upsertPatientSession(From, { cpfAttempts: 0, state: "new" } as any);
+          res.send(twiml(
+            `❌ CPF não localizado. Por favor, entre em contato diretamente com o consultório.`
+          ));
+        } else {
+          res.send(twiml(
+            `❌ CPF não localizado. Verifique e envie novamente.\n\n(${restantes} tentativa${restantes > 1 ? "s" : ""} restante${restantes > 1 ? "s" : ""})`
+          ));
+        }
+        return;
+      }
+
+      // ── API indisponível — fallback gracioso ────────────────────────────
+      // Aceitamos o CPF localmente e seguimos sem saudação personalizada
+      console.warn(`[Webhook v3] API de CPF indisponível para ${From} — prosseguindo sem nome.`);
       await upsertPatientSession(From, {
         cpf: cpfDigitos,
         sessionState: "ready",
         cpfAttempts: 0,
+        state: "named",
+        cpfVerified: 0,   // 0 = verificado apenas localmente
       } as any);
-      console.log(`[Webhook v2] CPF coletado para ${From}: ${cpfDigitos}`);
-
+      await updateExamsPatientName(From, "");
       res.send(twiml(
-        `✅ Cadastro confirmado, *${patientName}*!\n\nAgora você pode enviar seu exame diretamente nesta conversa.\n\n📋 Formatos aceitos: PDF, JPG, PNG\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
+        `✅ CPF confirmado!\n\nAgora você pode enviar seu exame diretamente nesta conversa.\n\n📋 Formatos aceitos: PDF, JPG, PNG\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
       ));
       return;
     }
 
-    // CPF inválido
-    const novasAttempts = cpfAttempts + 1;
+    // ── CPF válido e confirmado pela API de CPF ────────────────────────────
+    // Usa nome social se disponível (respeito LGPD / inclusão)
+    const nomeExibicao = resultado.nomeSocial ?? resultado.nome;
+    const tratamento   = pronome(resultado.sexo);
 
-    if (novasAttempts >= MAX_CPF_ATTEMPTS) {
-      // Limite de tentativas atingido
-      await upsertPatientSession(From, {
-        sessionState: "awaiting_name",
-        patientName: null,
-        cpf: null,
-        cpfAttempts: 0,
-        state: "new",
-      } as any);
-      res.send(twiml(
-        `❌ Número de tentativas excedido.\n\nPor favor, entre em contato diretamente com o consultório para regularizar seu cadastro.\n\nSe preferir tentar novamente, envie seu *nome completo* para reiniciar.`
-      ));
-      return;
+    // ── Consulta ao prontuário AMIGOapp ────────────────────────────────────
+    // Busca por CPF primeiro, depois por nome como fallback
+    const amigo = await buscarPacienteAmigo(cpfDigitos, From);
+
+    // ── Paciente NÃO encontrado no prontuário ──────────────────────────────
+    if (!amigo.encontrado) {
+
+      if (amigo.motivo === "api_indisponivel") {
+        // AMIGOapp fora do ar — não bloqueia, mas avisa o médico nos logs
+        console.warn(`[Webhook v3] AMIGOapp indisponível para ${From} — prosseguindo sem verificação de prontuário.`);
+        // Continua o fluxo normalmente (ver bloco abaixo)
+
+      } else {
+        // Paciente genuinamente não cadastrado
+        console.log(`[Webhook v3] Paciente não encontrado no AMIGOapp: CPF=${cpfDigitos}, Nome="${nomeExibicao}"`);
+
+        // Salva sessão como não cadastrado para rastreabilidade
+        await upsertPatientSession(From, {
+          cpf: cpfDigitos,
+          patientName: nomeExibicao,
+          sessionState: "awaiting_cpf", // volta ao início — não libera envio de exames
+          cpfAttempts: 0,
+          state: "new",
+          cpfVerified: 1,
+        } as any);
+
+        res.send(twiml(
+          `Olá, ${tratamento} *${nomeExibicao}*! 👋\n\n` +
+          `Identificamos seu CPF, porém *não encontramos seu cadastro* em nossa base de pacientes.\n\n` +
+          `Para atendimento, entre em contato pelo telefone:\n` +
+          `📞 *(51) 99977-4416*\n\n` +
+          `Será um prazer atendê-lo(a) presencialmente! 🩺`
+        ));
+        return;
+      }
     }
 
-    await upsertPatientSession(From, { cpfAttempts: novasAttempts } as any);
-    const restantes = MAX_CPF_ATTEMPTS - novasAttempts;
+    // ── Paciente encontrado (ou AMIGOapp indisponível — fallback) ──────────
+    const amigoId   = amigo.encontrado ? amigo.paciente.id   : null;
+    const amigoNome = amigo.encontrado ? amigo.paciente.name : null;
+    const viaBusca  = amigo.encontrado ? amigo.via           : "indisponivel";
+
+    if (amigo.encontrado) {
+      console.log(`[Webhook v3] Paciente confirmado no AMIGOapp via ${viaBusca}: ${amigoNome} (id=${amigoId})`);
+    }
+
+    // Salvar sessão com todos os dados confirmados
+    await upsertPatientSession(From, {
+      cpf: cpfDigitos,
+      patientName: nomeExibicao,
+      sessionState: "ready",
+      cpfAttempts: 0,
+      state: "named",
+      cpfVerified: 1,
+      cpfApiName: resultado.nome,
+      // Campos extras para rastreabilidade (ignorados pelo Drizzle se não existirem no schema)
+      amigoPatientId: amigoId,
+    } as any);
+    await updateExamsPatientName(From, nomeExibicao);
+
+    console.log(`[Webhook v3] Sessão pronta — ${nomeExibicao} (CPF=${cpfDigitos}, AMIGOid=${amigoId ?? "n/a"})`);
+
     res.send(twiml(
-      `❌ CPF inválido. Por favor, verifique e envie novamente os *11 números* sem pontos ou traços.\n\n(${restantes} tentativa${restantes > 1 ? "s" : ""} restante${restantes > 1 ? "s" : ""})`
+      `✅ Identidade confirmada!\n\n` +
+      `Olá, ${tratamento} *${nomeExibicao}*! 😊\n\n` +
+      `Agora você pode enviar seu exame diretamente nesta conversa.\n\n` +
+      `📋 Formatos aceitos: PDF, JPG, PNG\n` +
+      `📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
     ));
     return;
   }
 
   // ── Estado: waiting_more — aguardando SIM ou NÃO ──────────────────────────
   if (sessionState === "waiting_more") {
-    const normalizado = bodyText.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
     if (isSim(bodyText)) {
       res.send(twiml(
         `📎 Pode enviar o próximo arquivo!\n\nEnvie o exame (PDF, JPG ou PNG, máximo ${Math.round(maxFileSize / (1024 * 1024))} MB).`
@@ -442,17 +493,17 @@ router.post("/twilio", async (req: Request, res: Response) => {
     return;
   }
 
-  // ── Estado: ready — paciente cadastrado enviando texto ────────────────────
+  // ── Estado: ready — paciente identificado enviando texto ──────────────────
   const nome = patientName ? `, ${patientName}` : "";
   res.send(twiml(
     `Olá${nome}! Para enviar seu exame, envie o arquivo PDF ou imagem (JPG/PNG) diretamente nesta conversa.\n\n📦 Tamanho máximo: ${Math.round(maxFileSize / (1024 * 1024))} MB`
   ));
 });
 
-// ── Health check ───────────────────────────────────────────────────────────────
+// ── Health check ─────────────────────────────────────────────────────────────
 
 router.get("/twilio", (_req: Request, res: Response) => {
-  res.json({ status: "ok", service: "Portal Seguro de Exames — Webhook Twilio" });
+  res.json({ status: "ok", service: "Portal Seguro de Exames — Webhook Twilio v3 (Exam-secureCPF)" });
 });
 
 export { router as twilioWebhookRouter };

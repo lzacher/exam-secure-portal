@@ -31,7 +31,7 @@ export const exams = mysqlTable("exams", {
   id: int("id").autoincrement().primaryKey(),
   /** Número de telefone do paciente (formato E.164) */
   patientPhone: varchar("patientPhone", { length: 32 }).notNull(),
-  /** Nome do paciente extraído da mensagem, se disponível */
+  /** Nome do paciente retornado pela API de CPF (Receita Federal) */
   patientName: varchar("patientName", { length: 256 }),
   /** SID da mensagem no Twilio para rastreabilidade */
   twilioMessageSid: varchar("twilioMessageSid", { length: 64 }).unique(),
@@ -98,35 +98,22 @@ export type InsertExam = typeof exams.$inferInsert;
 
 /**
  * Configurações do médico destinatário.
- * Apenas um registro ativo por vez (id=1 é o padrão).
  */
 export const doctorConfigs = mysqlTable("doctor_configs", {
   id: int("id").autoincrement().primaryKey(),
-  /** Nome do médico */
   doctorName: varchar("doctorName", { length: 256 }).notNull(),
-  /** Email de destino dos exames */
   doctorEmail: varchar("doctorEmail", { length: 320 }).notNull(),
-  /** CRM do médico */
   doctorCrm: varchar("doctorCrm", { length: 32 }),
-  /** Especialidade */
   specialty: varchar("specialty", { length: 128 }),
-  /** Email remetente (from) configurado no Resend */
   fromEmail: varchar("fromEmail", { length: 320 }).default("exames@noreply.com").notNull(),
-  /** Nome exibido no remetente */
   fromName: varchar("fromName", { length: 128 }).default("Portal Seguro de Exames").notNull(),
-  /** Tipos de arquivo aceitos (JSON array) - gerenciado via código */
   acceptedMimeTypes: text("acceptedMimeTypes"),
-  /** Tamanho máximo em bytes (padrão 10 MB) */
   maxFileSizeBytes: bigint("maxFileSizeBytes", { mode: "number" }).default(
     10 * 1024 * 1024
   ),
-  /** Notificações push ativas */
   pushNotificationsEnabled: int("pushNotificationsEnabled").default(1),
-  /** Enviar arquivo em anexo no email (0 = apenas notificação leve, 1 = com anexo) */
   emailAttachmentEnabled: int("emailAttachmentEnabled").default(1),
-  /** Enviar e-mail de notificação ao receber exame (0 = desativado, 1 = ativado) */
   emailNotificationEnabled: int("emailNotificationEnabled").default(1),
-  /** Prazo em dias para deleção automática de exames concluídos (0 = desativado) */
   autoDeleteDays: int("autoDeleteDays").default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -137,13 +124,10 @@ export type InsertDoctorConfig = typeof doctorConfigs.$inferInsert;
 
 /**
  * Logs de auditoria para rastreabilidade conforme LGPD.
- * Registra todas as operações sobre dados sensíveis.
  */
 export const auditLogs = mysqlTable("audit_logs", {
   id: int("id").autoincrement().primaryKey(),
-  /** ID do exame relacionado, se aplicável */
   examId: int("examId"),
-  /** Tipo de ação realizada */
   action: mysqlEnum("action", [
     "exam_received",
     "exam_encrypted",
@@ -157,7 +141,6 @@ export const auditLogs = mysqlTable("audit_logs", {
     "admin_viewed_exam",
     "admin_viewed_file",
     "exam_status_changed",
-    // Eventos de conversa WhatsApp (compat. com dados existentes)
     "conv_file_received",
     "conv_debounce_start",
     "conv_debounce_end",
@@ -166,13 +149,9 @@ export const auditLogs = mysqlTable("audit_logs", {
     "conv_nao_received",
     "conv_unknown_text",
   ]).notNull(),
-  /** Descrição detalhada */
   description: text("description"),
-  /** IP de origem (quando aplicável) */
   ipAddress: varchar("ipAddress", { length: 64 }),
-  /** Usuário que executou a ação (admin) */
   performedBy: varchar("performedBy", { length: 256 }),
-  /** Dados extras em JSON */
   metadata: text("metadata"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
@@ -181,25 +160,39 @@ export type AuditLog = typeof auditLogs.$inferSelect;
 export type InsertAuditLog = typeof auditLogs.$inferInsert;
 
 /**
- * Sessões de conversa dos pacientes.
- * Rastreia o estado da conversa e o nome coletado.
+ * Sessões de conversa dos pacientes — v3 (Exam-secureCPF)
+ *
+ * Novos campos em relação ao v2:
+ *   cpfVerified  → 1 = CPF confirmado via API externa; 0 = apenas validação local
+ *   cpfApiName   → nome retornado pela API (Receita Federal), antes de qualquer edição
  */
 export const patientSessions = mysqlTable("patient_sessions", {
   id: int("id").autoincrement().primaryKey(),
   /** Número de telefone do paciente (formato E.164) */
   phone: varchar("phone", { length: 32 }).notNull().unique(),
-  /** Nome do paciente coletado via WhatsApp */
+  /** Nome do paciente retornado pela API de CPF (usado para saudação e nos exames) */
   patientName: varchar("patientName", { length: 256 }),
-  /** Estado da conversa: 'new' = aguardando nome, 'named' = nome coletado */
+  /** Estado legado do agente v1/v2 */
   state: mysqlEnum("state", ["new", "named"]).default("new").notNull(),
-  /** CPF do paciente (apenas dígitos, 11 chars) — agente v2 */
+  /** CPF do paciente (apenas dígitos, 11 chars) */
   cpf: varchar("cpf", { length: 11 }),
-  /** Estado detalhado da máquina de estados — agente v2 */
-  sessionState: varchar("sessionState", { length: 32 }).default("awaiting_name"),
-  /** Contador de arquivos enviados na sessão atual — agente v2 */
+  /** Estado detalhado da máquina de estados — agente v3 */
+  sessionState: varchar("sessionState", { length: 32 }).default("awaiting_cpf"),
+  /** Contador de arquivos enviados na sessão atual */
   examsInSession: int("examsInSession").default(0),
-  /** Número de tentativas de CPF inválido (máx 3) — agente v2 */
+  /** Número de tentativas de CPF inválido (máx 3) */
   cpfAttempts: int("cpfAttempts").default(0),
+  /**
+   * Indica se o CPF foi verificado via API externa (FonteData / Receita Federal).
+   * 1 = verificado via API; 0 = apenas validação local (mod-11).
+   * NULL = sessão migrada de versão anterior (não verificado).
+   */
+  cpfVerified: int("cpfVerified").default(0),
+  /**
+   * Nome retornado pela API de CPF (nome oficial da Receita Federal).
+   * Preservado mesmo que patientName seja editado manualmente no futuro.
+   */
+  cpfApiName: varchar("cpfApiName", { length: 256 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
